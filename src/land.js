@@ -1,61 +1,153 @@
-// Land from a reaction-diffusion field: Gray-Scott, seeded with spots of V,
-// run on a coarse grid, then read as height.
+// Land: a reaction-diffusion pattern (Gray-Scott) gathered into a few
+// archipelagos, kept clear of the title and the frame's edges, then raised
+// from the shore so it carries peaks.
 import { random } from './random.js'
 
-export function land({ seed = 1, cols = 150, rows = 80, steps = 2400, feed = 0.037, kill = 0.06, spots = 14, du = 1, dv = 0.5 } = {}) {
-  const rnd = random(seed)
+const PATTERNS = { // feed, kill: from worms to coral
+  worms: [0.046, 0.063],
+  coral: [0.0545, 0.062],
+}
+
+export function land(opts = {}) {
+  const o = {
+    seed: 1, cols: 240, rows: 126, steps: 3000, pattern: 'worms', scale: 1,
+    archipelagos: 7, variety: 0.25, warp: 0.5, land: 0.3, edges: 0.35,
+    clearing: { x: 0.5, y: 0.47, rx: 0.36, ry: 0.13 }, slope: 0.18, ...opts,
+  }
+  const rnd = random(o.seed)
+  const { cols, rows } = o
   const n = cols * rows
-  let u = new Float32Array(n).fill(1)
-  let v = new Float32Array(n)
-  for (let k = 0; k < spots; k++) {
-    const cx = Math.floor(rnd() * cols), cy = Math.floor(rows * (0.15 + 0.7 * rnd()))
-    const r = 2 + Math.floor(rnd() * 3)
-    for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
-      const i = idx(cx + x, cy + y, cols, rows)
-      if (i >= 0 && x * x + y * y <= r * r) { u[i] = 0.5; v[i] = 0.25 + 0.1 * rnd() }
+  // The pattern is grown on a coarser grid, so its worms are broad as islands.
+  const coarse = { ...o, cols: Math.round(cols / 2.5), rows: Math.round(rows / 2.5) }
+  const grown = diffuse(coarse, rnd)
+  const pattern = new Float32Array(n)
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    pattern[y * cols + x] = sample(grown, coarse.cols, coarse.rows, x / (cols - 1) * (coarse.cols - 1), y / (rows - 1) * (coarse.rows - 1))
+  }
+  // Where land may be: one soft blob per archipelago, warped by noise.
+  const centres = []
+  for (let k = 0; k < o.archipelagos; k++) {
+    centres.push({ x: 0.08 + 0.84 * rnd(), y: 0.12 + 0.76 * rnd(), r: 0.17 * (1 + o.variety * (2 * rnd() - 1)) })
+  }
+  const warp = noise(rnd, 5)
+  const reach = new Float32Array(n)
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const fx = x / (cols - 1), fy = y / (rows - 1)
+    const wx = fx + 0.08 * o.warp * (warp(fx * 3, fy * 3) - 0.5)
+    const wy = fy + 0.08 * o.warp * (warp(fx * 3 + 7, fy * 3 + 3) - 0.5)
+    let m = 0
+    for (const c of centres) {
+      const dx = (wx - c.x) * 1.9, dy = wy - c.y
+      m = Math.max(m, Math.exp(-(dx * dx + dy * dy) / (2 * c.r * c.r)))
+    }
+    const c = o.clearing
+    const t = ((fx - c.x) / c.rx) ** 2 + ((fy - c.y) / c.ry) ** 2
+    m *= smooth(0.7, 1.3, t)
+    const edge = Math.min(fx, 1 - fx, fy * 1.9, (1 - fy) * 1.9)
+    m *= smooth(0, 0.05 + 0.25 * o.edges, edge)
+    reach[y * cols + x] = m
+  }
+  const wet = new Float32Array(n)
+  for (let i = 0; i < n; i++) wet[i] = reach[i] * (0.5 + 0.5 * pattern[i])
+  const shore = quantile(wet, 1 - o.land * 0.42)
+  const isLand = new Uint8Array(n)
+  for (let i = 0; i < n; i++) isLand[i] = wet[i] > shore ? 1 : 0
+  const inland = distance(isLand, cols, rows, 1)
+  const offshore = distance(isLand, cols, rows, 0)
+  // Height: below 0 is water (its depth from the shore), above 0 land rising
+  // inland, roughened by the pattern so ridges carry peaks.
+  const h = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    h[i] = isLand[i]
+      ? Math.min(1, inland[i] * o.slope) * (0.25 + 0.75 * pattern[i])
+      : -Math.min(1, offshore[i] / 8)
+  }
+  return {
+    cols, rows, h, reach,
+    at: (fx, fy) => sample(h, cols, rows, fx * (cols - 1), fy * (rows - 1)),
+    sea: (fx, fy) => sample(reach, cols, rows, fx * (cols - 1), fy * (rows - 1)),
+  }
+}
+
+function diffuse(o, rnd) {
+  const { cols, rows } = o
+  const [feed, kill] = PATTERNS[o.pattern] || PATTERNS.worms
+  const n = cols * rows
+  let u = new Float32Array(n).fill(1), v = new Float32Array(n)
+  // Seeds are small patches: a single cell of V dies away.
+  for (let k = 0; k < Math.max(8, Math.round(n / 120)); k++) {
+    const cx = Math.floor(rnd() * cols), cy = Math.floor(rnd() * rows)
+    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
+      const i = ((cy + y + rows) % rows) * cols + ((cx + x + cols) % cols)
+      u[i] = 0.5; v[i] = 0.25 + 0.05 * rnd()
     }
   }
   let u2 = new Float32Array(n), v2 = new Float32Array(n)
-  for (let s = 0; s < steps; s++) {
+  const du = 0.2097 / o.scale, dv = 0.105 / o.scale
+  for (let s = 0; s < o.steps; s++) {
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
       const i = y * cols + x
-      const lu = lap(u, x, y, cols, rows), lv = lap(v, x, y, cols, rows)
       const uvv = u[i] * v[i] * v[i]
-      u2[i] = u[i] + du * lu - uvv + feed * (1 - u[i])
-      v2[i] = v[i] + dv * lv + uvv - (feed + kill) * v[i]
+      u2[i] = u[i] + du * lap(u, x, y, cols, rows) - uvv + feed * (1 - u[i])
+      v2[i] = v[i] + dv * lap(v, x, y, cols, rows) + uvv - (feed + kill) * v[i]
     }
     ;[u, u2] = [u2, u]
     ;[v, v2] = [v2, v]
   }
-  // Height: V, smoothed once so the land rises from the shore.
-  const h = new Float32Array(n)
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    let sum = 0, w = 0
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-      const i = idx(x + dx, y + dy, cols, rows)
-      if (i >= 0) { sum += v[i]; w++ }
-    }
-    h[y * cols + x] = sum / w
-  }
   let max = 0
-  for (const a of h) max = Math.max(max, a)
-  for (let i = 0; i < n; i++) h[i] /= max || 1
-  return { cols, rows, h, at: (fx, fy) => sample(h, cols, rows, fx * (cols - 1), fy * (rows - 1)) }
+  for (const a of v) max = Math.max(max, a)
+  return v.map(a => a / (max || 1))
 }
 
-function idx(x, y, cols, rows) {
-  return x < 0 || y < 0 || x >= cols || y >= rows ? -1 : y * cols + x
+// Value noise on a lattice of the given size, smoothly interpolated.
+function noise(rnd, size) {
+  const g = Array.from({ length: (size + 2) ** 2 }, rnd)
+  return (x, y) => {
+    x = ((x % size) + size) % size; y = ((y % size) + size) % size
+    const x0 = Math.floor(x), y0 = Math.floor(y), fx = fade(x - x0), fy = fade(y - y0)
+    const at = (i, j) => g[j * (size + 2) + i]
+    const a = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx
+    const b = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx
+    return a * (1 - fy) + b * fy
+  }
 }
+
+// Steps from each cell to the nearest cell not of the given kind (two passes, chamfer).
+function distance(mask, cols, rows, kind) {
+  const d = new Float32Array(cols * rows)
+  for (let i = 0; i < d.length; i++) d[i] = mask[i] === kind ? 1e9 : 0
+  const pass = (x, y, dx, dy, w) => {
+    const xx = x + dx, yy = y + dy
+    if (xx < 0 || yy < 0 || xx >= cols || yy >= rows) return
+    const i = y * cols + x, j = yy * cols + xx
+    if (d[j] + w < d[i]) d[i] = d[j] + w
+  }
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    pass(x, y, -1, 0, 1); pass(x, y, 0, -1, 1); pass(x, y, -1, -1, 1.4); pass(x, y, 1, -1, 1.4)
+  }
+  for (let y = rows - 1; y >= 0; y--) for (let x = cols - 1; x >= 0; x--) {
+    pass(x, y, 1, 0, 1); pass(x, y, 0, 1, 1); pass(x, y, 1, 1, 1.4); pass(x, y, -1, 1, 1.4)
+  }
+  return d
+}
+
+function quantile(a, q) {
+  const s = Float32Array.from(a).sort()
+  return s[Math.min(s.length - 1, Math.floor(q * s.length))]
+}
+
+const fade = t => t * t * (3 - 2 * t)
+const smooth = (a, b, t) => fade(Math.max(0, Math.min(1, (t - a) / (b - a))))
 
 function lap(a, x, y, cols, rows) {
   const c = a[y * cols + x]
   const l = x > 0 ? a[y * cols + x - 1] : c, r = x < cols - 1 ? a[y * cols + x + 1] : c
   const t = y > 0 ? a[(y - 1) * cols + x] : c, b = y < rows - 1 ? a[(y + 1) * cols + x] : c
-  return 0.2 * (l + r + t + b) - 0.8 * c
+  return l + r + t + b - 4 * c
 }
 
 function sample(h, cols, rows, x, y) {
-  const x0 = Math.floor(x), y0 = Math.floor(y)
+  const x0 = Math.max(0, Math.min(cols - 1, Math.floor(x))), y0 = Math.max(0, Math.min(rows - 1, Math.floor(y)))
   const x1 = Math.min(x0 + 1, cols - 1), y1 = Math.min(y0 + 1, rows - 1)
   const fx = x - x0, fy = y - y0
   const a = h[y0 * cols + x0] * (1 - fx) + h[y0 * cols + x1] * fx
