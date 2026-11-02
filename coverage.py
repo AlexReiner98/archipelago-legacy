@@ -10,13 +10,15 @@ def mask(path, keep):
     s = re.sub(r'<rect [^>]*/>', '<rect width="1200" height="630" fill="#000"/>', s, count=1)
     def paint(m):
         tag = m.group(0)
-        if 'fill="none"' in tag: kind = 'swell'
+        if 'clip-path' in tag or 'H' in re.search(r'd="([^"]*)"', tag).group(1)[:40]: kind = 'title'
+        elif 'fill="none"' in tag: kind = 'swell'
         elif 'stroke="none"' in tag: kind = 'title'
         elif 'stroke-width="1.2"' in tag: kind = 'water'
         else: kind = 'land'
         if kind not in keep: return ''
         tag = re.sub(r'fill="[^"]*"', 'fill="#fff"', tag)
         return re.sub(r'stroke="[^"]*"', 'stroke="#fff"', tag) if kind == 'swell' else tag.replace('<path ', '<path stroke="#fff" ', 1)
+    s = re.sub(r'<clipPath.*?</clipPath>', '', s)
     s = re.sub(r'<path [^>]*/>', paint, s)
     s = s.replace('stroke="#0b0a0a"', 'stroke="#fff"')
     tmp = f'out/_mask.svg'; open(tmp, 'w').write(s)

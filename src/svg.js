@@ -3,11 +3,11 @@
 import { GRID } from './ridges.js'
 
 export const GROUNDS = {
-  dark: { ground: '#161614', swell: '#e7e4e04d' },
-  paper: { ground: '#f6f5f2', swell: '#0b0a0a2e' },
+  dark: { ground: '#161614', swell: '#e7e4e04d', name: '#e7e4e0' },
+  paper: { ground: '#f6f5f2', swell: '#0b0a0a2e', name: '#0b0a0a' },
 }
 
-export function svg({ marks, swell }, scheme = 'dark') {
+export function svg({ marks, swell }, scheme = 'dark', name = null, weight = 1.6) {
   const g = GROUNDS[scheme]
   const w = GRID.width / 4, h = GRID.height / 4
   const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${g.ground}"/>`,
@@ -27,6 +27,16 @@ export function svg({ marks, swell }, scheme = 'dark') {
     rows.get(m.y).push(`<path d="${d}" fill="${m.fill}"${m.water ? ' stroke-width="1.2"' : ''}/>`)
   }
   for (const y of [...rows.keys()].sort((a, b) => a - b)) out.push(...rows.get(y))
-  out.push('</g></svg>')
+  out.push('</g>')
+  // The name: its letters filled with scan lines on the rows' pitch.
+  if (name) {
+    const lines = []
+    for (let y = Math.floor(name.box.y0 / (GRID.pitch / 4)) * GRID.pitch / 4; y <= name.box.y1 + 1; y += GRID.pitch / 4) {
+      lines.push(`M${(name.box.x0 - 4).toFixed(1)} ${y.toFixed(2)}H${(name.box.x1 + 4).toFixed(1)}`)
+    }
+    out.push(`<clipPath id="name"><path d="${name.d}"/></clipPath>`,
+      `<path d="${lines.join('')}" stroke="${g.name}" stroke-width="${weight}" clip-path="url(#name)"/>`)
+  }
+  out.push('</svg>')
   return out.join('')
 }

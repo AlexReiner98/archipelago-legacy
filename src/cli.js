@@ -3,6 +3,9 @@ import { writeFileSync, mkdirSync } from 'node:fs'
 import { land } from './land.js'
 import { ridges } from './ridges.js'
 import { svg } from './svg.js'
+import { font } from './ttf.js'
+import { title } from './title.js'
+import { readFileSync } from 'node:fs'
 
 // Colours read off the oracle hero's fills, grouped by eye into places, lowest
 // stratum first, until the palettes are read from the panel's swatches.
@@ -19,10 +22,12 @@ const PALETTE = {
   ],
 }
 
-const [seed = 'hero', out = 'out'] = process.argv.slice(2)
+const [seed = 'hero', out = 'out', text = 'Archipelago', clear = '0.03'] = process.argv.slice(2)
 mkdirSync(out, { recursive: true })
 const t = Date.now()
-const field = land({ seed })
+const name = text ? title(font(readFileSync('C:/Windows/Fonts/georgia.ttf')), text) : null
+const box = name && { x0: name.box.x0 / 1200, x1: name.box.x1 / 1200, y0: name.box.y0 / 630, y1: name.box.y1 / 630, margin: +clear }
+const field = land({ seed, clearing: box })
 const drawn = ridges(field, { palette: PALETTE })
-for (const scheme of ['dark', 'paper']) writeFileSync(`${out}/${seed}-${scheme}.svg`, svg(drawn, scheme))
+for (const scheme of ['dark', 'paper']) writeFileSync(`${out}/${seed}-${scheme}.svg`, svg(drawn, scheme, name))
 console.log(`${drawn.marks.length} ridges, ${drawn.swell.length} swell lines, ${Date.now() - t} ms`)

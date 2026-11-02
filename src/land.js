@@ -12,7 +12,7 @@ export function land(opts = {}) {
   const o = {
     seed: 1, cols: 240, rows: 126, steps: 3000, pattern: 'worms', scale: 1,
     archipelagos: 7, variety: 0.25, warp: 0.5, land: 0.3, edges: 0.35,
-    clearing: { x: 0.5, y: 0.47, rx: 0.36, ry: 0.13 }, slope: 0.18, ...opts,
+    clearing: null, slope: 0.18, ...opts,
   }
   const rnd = random(o.seed)
   const { cols, rows } = o
@@ -27,7 +27,9 @@ export function land(opts = {}) {
   // Where land may be: one soft blob per archipelago, warped by noise.
   const centres = []
   for (let k = 0; k < o.archipelagos; k++) {
-    centres.push({ x: 0.08 + 0.84 * rnd(), y: 0.12 + 0.76 * rnd(), r: 0.17 * (1 + o.variety * (2 * rnd() - 1)) })
+    // Archipelagos stand round the middle, as round a name.
+    const a = 2 * Math.PI * (k + 0.6 * rnd()) / o.archipelagos
+    centres.push({ x: 0.5 + 0.4 * Math.cos(a), y: 0.5 + 0.34 * Math.sin(a), r: 0.17 * (1 + o.variety * (2 * rnd() - 1)) })
   }
   const warp = noise(rnd, 5)
   const relief = noise(rnd, 23)
@@ -43,9 +45,13 @@ export function land(opts = {}) {
       const b = Math.exp(-(dx * dx + dy * dy) / (2 * c.r * c.r))
       if (b > m) { m = b; place[y * cols + x] = k }
     })
+    // The clearing: a rounded box round the name, its margin the Clearing dial.
     const c = o.clearing
-    const t = ((fx - c.x) / c.rx) ** 2 + ((fy - c.y) / c.ry) ** 2
-    m *= smooth(0.7, 1.3, t)
+    if (c) {
+      const rx = (c.x1 - c.x0) / 2 + c.margin, ry = (c.y1 - c.y0) / 2 + c.margin * 1.9
+      const t = (Math.abs(fx - (c.x0 + c.x1) / 2) / rx) ** 4 + (Math.abs(fy - (c.y0 + c.y1) / 2) / ry) ** 4
+      m *= smooth(0.6, 1.4, t)
+    }
     const edge = Math.min(fx, 1 - fx, (fy - 0.06) * 1.9, (0.94 - fy) * 1.9)
     m *= smooth(0, 0.05 + 0.25 * o.edges, edge)
     reach[y * cols + x] = m
