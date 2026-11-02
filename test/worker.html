@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#333">
+<canvas id="c" style="width:1200px;height:700px;display:block"></canvas>
+<script>
+// Draws dist/ridges.js as the app would: in a module worker, on an OffscreenCanvas.
+const off = document.getElementById('c').transferControlToOffscreen()
+const w = new Worker('worker.js', { type: 'module' })
+w.postMessage({ canvas: off, dark: !location.hash.includes('paper') }, [off])
+w.onmessage = e => { document.title = e.data }
+</script>
