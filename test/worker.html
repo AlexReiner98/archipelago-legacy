@@ -26,6 +26,7 @@ w.onmessage = ({ data }) => {
     Object.assign(f.style, { left: spec.x + 'px', top: spec.y + 'px', width: spec.width + 'px', height: spec.height + 'px' })
   }
 }
+el.addEventListener('wheel', e => { e.preventDefault(); const r = el.getBoundingClientRect(); w.postMessage({ event: 'wheel', e: { x: e.clientX - r.left, y: e.clientY - r.top, deltaY: e.deltaY } }) }, { passive: false })
 for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointerleave']) {
   el.addEventListener(t, e => { const r = el.getBoundingClientRect(); w.postMessage({ event: t, e: { x: e.clientX - r.left, y: e.clientY - r.top, buttons: e.buttons } }) })
 }

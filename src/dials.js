@@ -103,20 +103,35 @@ const ROW = { head: 30, slider: 44, text: 52, button: 34, check: 28, top: 48, pa
 export function panel(values, colours, width = 248) {
   const open = new Set(DIALS.filter(s => s.open).map(s => s.section))
   let hits = []
+  // The panel scrolls when its open sections run past the canvas's foot:
+  // hits are kept where they are drawn on the panel, before the scroll.
+  let scroll = 0, tall = 0, seen = 0
+  const clamp = () => { scroll = Math.max(0, Math.min(scroll, tall - seen)) }
   return {
     width,
     toggle(section) { open.has(section) ? open.delete(section) : open.add(section) },
-    hit(x, y) { return hits.find(h => x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1) },
-    // The text fields the page should lay over the canvas: one per open text dial.
-    fields() { return hits.filter(h => h.dial?.kind === 'text') },
+    hit(x, y) { return x < width ? hits.find(h => x >= h.x0 && x <= h.x1 && y + scroll >= h.y0 && y + scroll <= h.y1) : undefined },
+    // Scrolls by the wheel's delta, and says whether the panel moved.
+    scrollBy(dy) { const was = scroll; scroll += dy; clamp(); return scroll !== was },
+    // The text fields the page should lay over the canvas: one per open text dial
+    // wholly in sight, where it is on the canvas.
+    fields() {
+      return hits.filter(h => h.dial?.kind === 'text' && h.y0 - scroll >= 0 && h.y1 - scroll <= seen)
+        .map(h => ({ ...h, y0: h.y0 - scroll, y1: h.y1 - scroll }))
+    },
     paint(ctx, height) {
       const c = colours
       hits = []
+      seen = height
       ctx.save()
       ctx.fillStyle = c.panel
       ctx.fillRect(0, 0, width, height)
       ctx.fillStyle = c.line
       ctx.fillRect(width - 1, 0, 1, height)
+      ctx.beginPath()
+      ctx.rect(0, 0, width - 1, height)
+      ctx.clip()
+      ctx.translate(0, -scroll)
       ctx.textBaseline = 'middle'
       ctx.fillStyle = c.text
       ctx.font = '600 15px system-ui, sans-serif'
@@ -134,6 +149,16 @@ export function panel(values, colours, width = 248) {
         y += 6
       }
       ctx.restore()
+      // What is open may have shrunk below the scroll: keep it in reach, and
+      // show where the panel stands when it runs past the foot.
+      tall = y + ROW.pad
+      const was = scroll
+      clamp()
+      if (scroll !== was) return this.paint(ctx, height)
+      if (tall > height) {
+        ctx.fillStyle = c.muted
+        ctx.fillRect(width - 4, (scroll / tall) * height, 3, (height / tall) * height)
+      }
     },
   }
 }

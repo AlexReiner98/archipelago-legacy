@@ -78,6 +78,7 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     cursor?.(dials.hit(e.x, e.y) ? 'pointer' : 'default')
   })
   on?.('pointerup', () => { if (drag) { drag = null; remake() } })
+  on?.('wheel', e => { if (e.x < dials.width && dials.scrollBy(e.deltaY)) render() })
   on?.('field', ({ key, value, done }) => {
     if (!typed(values, key, value)) return
     if (done) remake(); else remake(true)
