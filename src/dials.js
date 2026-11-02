@@ -25,6 +25,17 @@ export const DIALS = [
   { section: 'Rows', items: [
     { key: 'rows', label: 'Rows', min: 30, max: 240, step: 1, value: 2520 / (64 / 3), shown: v => Math.round(v) },
   ] },
+  { section: 'Sky', items: [
+    { key: 'clouds', label: 'Clouds', min: 0, max: 1, value: 0.35, ends: 'none · overcast' },
+    { key: 'cloudSize', label: 'Cloud size', min: 0, max: 1, value: 0.3, ends: 'small · large' },
+    { key: 'heart', label: 'Billow at heart', min: 0, max: 1, value: 0.42, ends: 'flat · towering' },
+    { key: 'tips', label: 'Billow at tips', min: 0, max: 1, value: 0, ends: 'small · blunt' },
+    { key: 'peaks', label: 'From peaks', min: 0, max: 1, value: 0.95, ends: 'spread · mountains' },
+    { key: 'spread', label: 'Spread', min: 0, max: 1, value: 0, ends: 'peaks · sky' },
+    { key: 'wind', label: 'Wind', min: 0, max: 1, value: 1, ends: 'still · gale' },
+    { key: 'opacity', label: 'Opacity', min: 0, max: 1, value: 1, ends: 'veil · solid' },
+    { key: 'shadow', label: 'Shadow', min: 0, max: 1, value: 0, ends: 'none · dark' },
+  ] },
   { section: 'Geography', items: [
     { key: 'shallows', label: 'Shallows', min: 0, max: 5, step: 1, value: 3, ends: 'none · many' },
     { key: 'edges', label: 'Edges', min: 0, max: 1, value: 0.35, ends: 'narrow · wide' },

@@ -24,6 +24,11 @@ export function paint(ctx, { drawn, name, weight = 1.6 }, scheme, { x = 0, y = 0
     if (!rows.has(m.y)) rows.set(m.y, [])
     rows.get(m.y).push(m)
   }
+  for (const m of drawn.clouds ?? []) {
+    const key = m.depth + 0.75
+    if (!rows.has(key)) rows.set(key, [])
+    rows.get(key).push(m)
+  }
   for (const key of [...rows.keys()].sort((a, b) => a - b)) {
     for (const m of rows.get(key)) {
       ctx.beginPath()
@@ -40,10 +45,13 @@ export function paint(ctx, { drawn, name, weight = 1.6 }, scheme, { x = 0, y = 0
       ctx.lineTo(m.top.at(-1)[0], m.y)
       ctx.closePath()
       ctx.fillStyle = m.fill
+      ctx.globalAlpha = m.opacity ?? 1
       ctx.fill()
+      if (m.shade) { ctx.globalAlpha = 1; continue }
       ctx.strokeStyle = '#0b0a0a'
-      ctx.lineWidth = m.water ? 1.2 : 2.4
+      ctx.lineWidth = m.cloud ? 1.44 : m.water ? 1.2 : 2.4
       ctx.stroke()
+      ctx.globalAlpha = 1
     }
   }
   ctx.restore()

@@ -7,7 +7,7 @@ export const GROUNDS = {
   paper: { ground: '#f6f5f2', swell: '#0b0a0a2e', name: '#0b0a0a' },
 }
 
-export function svg({ marks, swell }, scheme = 'dark', name = null, weight = 1.6) {
+export function svg({ marks, swell, clouds = [] }, scheme = 'dark', name = null, weight = 1.6) {
   const g = GROUNDS[scheme]
   const w = GRID.width / 4, h = GRID.height / 4
   const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${g.ground}"/>`,
@@ -15,7 +15,7 @@ export function svg({ marks, swell }, scheme = 'dark', name = null, weight = 1.6
   // Swell and ridges interleave by row, so each row's land covers the swell behind it.
   const rows = new Map()
   for (const s of swell) rows.set(s.y + 0.5, [`<path d="M${s.x0} ${s.y}l${s.x1 - s.x0} 0" fill="none" stroke="${g.swell}"/>`])
-  for (const m of marks) {
+  for (const m of [...marks, ...clouds]) {
     const [x0] = m.top[0]
     let d = `M${x0} ${m.y}l`
     let [px, py] = [x0, m.y]
@@ -23,8 +23,13 @@ export function svg({ marks, swell }, scheme = 'dark', name = null, weight = 1.6
     for (const [x, y] of m.top) { if (x !== px || y !== py) steps.push(`${x - px} ${y - py}`); [px, py] = [x, y] }
     steps.push(`0 ${m.y - py}`)
     d += steps.join(' ') + 'z'
-    if (!rows.has(m.y)) rows.set(m.y, [])
-    rows.get(m.y).push(`<path d="${d}" fill="${m.fill}"${m.water ? ' stroke-width="1.2"' : ''}/>`)
+    // A cloud is drawn just after the row it floats over.
+    const key = m.depth != null ? m.depth + 0.75 : m.y
+    const look = m.shade ? ` fill-opacity="${+m.opacity.toFixed(2)}" stroke="none"`
+      : m.cloud ? ` fill-opacity="${+m.opacity.toFixed(2)}"${m.opacity < 1 ? ` stroke-opacity="${+m.opacity.toFixed(2)}"` : ''} stroke-width="1.44"`
+      : m.water ? ' stroke-width="1.2"' : ''
+    if (!rows.has(key)) rows.set(key, [])
+    rows.get(key).push(`<path d="${d}" fill="${m.fill}"${look}/>`)
   }
   for (const y of [...rows.keys()].sort((a, b) => a - b)) out.push(...rows.get(y))
   out.push('</g>')
