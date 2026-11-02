@@ -5,7 +5,7 @@ import { face } from './face.js'
 import { GLYPHS } from './glyphs.js'
 import { picture } from './picture.js'
 import { paint, SCHEMES } from './paint.js'
-import { panel, defaults, valueAt } from './dials.js'
+import { panel, defaults, valueAt, press } from './dials.js'
 import { PALETTE } from './palette.js'
 
 export default function draw({ canvas, theme, size, on, field, cursor }) {
@@ -65,6 +65,7 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     const h = dials.hit(e.x, e.y)
     if (!h) return
     if (h.section) { dials.toggle(h.section); render() }
+    else if (press(h, values)) { render(); remake() }
     else if (h.dial.kind === 'button') { values.seed = Math.random().toString(36).slice(2, 8); remake() }
     else if (h.track) { drag = h; set(h, e.x) }
   })
