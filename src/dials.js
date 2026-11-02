@@ -1,7 +1,18 @@
+import { PALETTES } from './palette.js'
+
 // The dials, as data: the sections and controls of the panel, each named as the
 // real Ridges' panel names it, with its range and the words at its two ends.
 // Only controls that change the picture are here (Alex, 2 Nov: leave the rest out).
 export const DIALS = [
+  // Palette: a palette's swatches are the picture's colours unless As in the
+  // photos is on, so they are shown only while it is off.
+  { section: 'Palette', items: [
+    { key: 'palette', label: 'Palette', kind: 'select', value: 'Haida Gwaii' },
+    { key: 'swatches', label: 'Swatches', kind: 'swatches', value: null, when: v => !v.photos },
+    { key: 'ground', label: 'Background', kind: 'choice', options: ['Neutral dark', 'Paper', 'From palette'], value: 'Neutral dark' },
+    { key: 'richness', label: 'Richness', min: 0, max: 3, value: 1, shown: v => '×' + v.toFixed(2) },
+    { key: 'photos', label: 'As in the photos', kind: 'check', value: true },
+  ] },
   { section: 'Frame', open: true, items: [
     { key: 'text', label: 'Name', kind: 'text', value: 'Archipelago' },
     { key: 'size', label: 'Name size', min: 40, max: 160, step: 1, value: 86, ends: 'small · large' },
@@ -71,7 +82,7 @@ export function panel(values, colours, width = 248) {
         hits.push({ x0: 0, x1: width, y0: y, y1: y + ROW.head, section: s.section })
         y += ROW.head
         if (!isOpen) continue
-        for (const d of s.items) y = item(ctx, d, values, c, y, width, hits)
+        for (const d of s.items) if (!d.when || d.when(values)) y = (PICKS[d.kind] ?? item)(ctx, d, values, c, y, width, hits)
         y += 6
       }
       ctx.restore()
@@ -126,3 +137,106 @@ export function valueAt(hit, x) {
 
 const spaced = s => s.toUpperCase().split('').join(' ')
 const round = v => (Math.abs(v) >= 10 ? Math.round(v) : +v.toFixed(2))
+
+// The palette's own controls. Each hit carries what a click does to the values
+// (act) and whether the picture must be made again (remake).
+const PICKS = {
+  // A select drawn as a row you click through: left third back, the rest on.
+  select(ctx, d, values, c, y, width, hits) {
+    const x0 = ROW.pad, x1 = width - ROW.pad
+    const at = Math.max(0, PALETTES.findIndex(p => p.name === values[d.key]))
+    label(ctx, d.label, PALETTES[at].group, c, x0, x1, y)
+    ctx.fillStyle = c.text
+    ctx.font = '13px system-ui, sans-serif'
+    ctx.fillText('‹', x0, y + 36)
+    ctx.textAlign = 'right'
+    ctx.fillText('›', x1, y + 36)
+    ctx.textAlign = 'left'
+    ctx.fillText(fit(ctx, PALETTES[at].name, x1 - x0 - 36), x0 + 16, y + 36)
+    const go = step => values => {
+      values[d.key] = PALETTES[(at + step + PALETTES.length) % PALETTES.length].name
+      values.swatches = null
+      values.editing = null
+    }
+    const third = x0 + (x1 - x0) / 3
+    hits.push({ x0, x1: third, y0: y + 24, y1: y + 48, act: go(-1), remake: true })
+    hits.push({ x0: third, x1, y0: y + 24, y1: y + 48, act: go(1), remake: true })
+    return y + ROW.text
+  },
+  // The swatches as squares; a click picks one to type its colour in.
+  swatches(ctx, d, values, c, y, width, hits) {
+    const x0 = ROW.pad, x1 = width - ROW.pad
+    const sw = values.swatches ?? PALETTES.find(p => p.name === values.palette)?.swatches ?? []
+    label(ctx, d.label, '', c, x0, x1, y)
+    const per = Math.floor((x1 - x0 + 4) / 24)
+    sw.forEach((colour, i) => {
+      const sx = x0 + (i % per) * 24, sy = y + 24 + Math.floor(i / per) * 24
+      ctx.fillStyle = colour
+      ctx.fillRect(sx, sy, 20, 20)
+      if (values.editing === i) { ctx.strokeStyle = c.text; ctx.lineWidth = 1.5; ctx.strokeRect(sx - 1.5, sy - 1.5, 23, 23) }
+      hits.push({ x0: sx, x1: sx + 20, y0: sy, y1: sy + 20, act: v => { v.editing = v.editing === i ? null : i } })
+    })
+    y += 24 + Math.ceil(sw.length / per) * 24
+    if (values.editing == null || !sw[values.editing]) return y + 4
+    hits.push({ x0, x1, y0: y, y1: y + 24, dial: { key: `swatch${values.editing}`, kind: 'text', label: 'Swatch colour, as #rrggbb' }, value: sw[values.editing] })
+    return y + 32
+  },
+  // A choice of a few words in a row, the chosen one underlined.
+  choice(ctx, d, values, c, y, width, hits) {
+    const x0 = ROW.pad
+    label(ctx, d.label, '', c, x0, width - ROW.pad, y)
+    ctx.font = '12px system-ui, sans-serif'
+    let x = x0
+    for (const option of d.options) {
+      const w = ctx.measureText(option).width
+      const on = values[d.key] === option
+      ctx.fillStyle = on ? c.text : c.muted
+      ctx.fillText(option, x, y + 36)
+      if (on) { ctx.fillStyle = c.accent; ctx.fillRect(x, y + 45, w, 2) }
+      hits.push({ x0: x, x1: x + w, y0: y + 24, y1: y + 48, act: v => { v[d.key] = option }, remake: true })
+      x += w + 14
+    }
+    return y + ROW.text
+  },
+  check(ctx, d, values, c, y, width, hits) {
+    const x0 = ROW.pad
+    ctx.strokeStyle = c.muted
+    ctx.lineWidth = 1
+    ctx.strokeRect(x0 + 0.5, y + 5.5, 13, 13)
+    if (values[d.key]) { ctx.fillStyle = c.accent; ctx.fillRect(x0 + 3, y + 8, 8, 8) }
+    ctx.fillStyle = c.text
+    ctx.font = '13px system-ui, sans-serif'
+    ctx.fillText(d.label, x0 + 22, y + 12)
+    hits.push({ x0, x1: width - ROW.pad, y0: y, y1: y + 24, act: v => { v[d.key] = !v[d.key]; v.editing = null }, remake: true })
+    return y + 30
+  },
+}
+
+function label(ctx, text, said, c, x0, x1, y) {
+  ctx.fillStyle = c.text
+  ctx.font = '13px system-ui, sans-serif'
+  ctx.fillText(text, x0, y + 12)
+  if (!said) return
+  ctx.fillStyle = c.muted
+  ctx.font = '11px system-ui, sans-serif'
+  ctx.textAlign = 'right'
+  ctx.fillText(said, x1, y + 12)
+  ctx.textAlign = 'left'
+}
+
+function fit(ctx, text, room) {
+  if (ctx.measureText(text).width <= room) return text
+  while (text.length > 1 && ctx.measureText(text + '…').width > room) text = text.slice(0, -1)
+  return text + '…'
+}
+
+// A colour typed for a swatch: kept when it is a colour, on a copy of the palette's swatches.
+export function typed(values, key, value) {
+  const m = /^swatch(\d+)$/.exec(key)
+  if (!m) { values[key] = value; return true }
+  if (!/^#[0-9a-f]{6}$/i.test(value.trim())) return false
+  const sw = [...(values.swatches ?? PALETTES.find(p => p.name === values.palette).swatches)]
+  sw[+m[1]] = value.trim().toLowerCase()
+  values.swatches = sw
+  return true
+}

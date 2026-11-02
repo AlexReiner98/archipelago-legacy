@@ -3,13 +3,14 @@
 import { land } from './land.js'
 import { ridges } from './ridges.js'
 import { title } from './title.js'
-import { PALETTE } from './palette.js'
+import { colours } from './palette.js'
 
 export function picture(face, o = {}) {
   const { seed = 'hero', text = 'Archipelago', clear = 0.06 } = o
   const name = text ? title(face, text, { size: o.size, track: o.track }) : null
   const box = name && { x0: name.box.x0 / 1200, x1: name.box.x1 / 1200, y0: name.box.y0 / 630, y1: name.box.y1 / 630, margin: clear }
   const field = land({ seed, clearing: box, land: o.land, archipelagos: o.archipelagos, warp: o.warp, edges: o.edges, grain: o.grain })
-  const drawn = ridges(field, { palette: PALETTE, lift: o.lift, slope: o.slope, band: o.band, shallows: o.shallows, rows: o.rows })
-  return { drawn, name, weight: o.weight ?? 1.6 }
+  const palette = colours({ palette: o.palette, swatches: o.swatches, photos: o.photos, richness: o.richness, ground: o.ground, seed, places: field.places })
+  const drawn = ridges(field, { palette, lift: o.lift, slope: o.slope, band: o.band, shallows: o.shallows, rows: o.rows })
+  return { drawn, name, weight: o.weight ?? 1.6, ground: palette.ground }
 }

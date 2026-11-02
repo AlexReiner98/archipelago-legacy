@@ -5,8 +5,8 @@ import { face } from './face.js'
 import { GLYPHS } from './glyphs.js'
 import { picture } from './picture.js'
 import { paint, SCHEMES } from './paint.js'
-import { panel, defaults, valueAt } from './dials.js'
-import { PALETTE } from './palette.js'
+import { panel, defaults, valueAt, typed } from './dials.js'
+import { WATER } from './palette.js'
 
 export default function draw({ canvas, theme, size, on, field, cursor }) {
   const ctx = canvas.getContext('2d')
@@ -18,7 +18,7 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     panel: theme?.inner ?? ground, line: theme?.line ?? '#3a3a36', text: theme?.text ?? '#e7e4e0',
     muted: theme?.muted ?? '#9a978f',
     // The page's sea is its ground (#161614 on dark), so the accent is the drawing's own water.
-    accent: PALETTE.water[0],
+    accent: WATER[0],
   }
   const dials = panel(values, colours)
   let made = picture(glyphs, values)
@@ -44,7 +44,7 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     const now = new Set()
     for (const h of dials.fields()) {
       now.add(h.dial.key)
-      field(h.dial.key, { x: h.x0, y: h.y0, width: h.x1 - h.x0, height: h.y1 - h.y0, value: values[h.dial.key], title: h.dial.label })
+      field(h.dial.key, { x: h.x0, y: h.y0, width: h.x1 - h.x0, height: h.y1 - h.y0, value: h.value ?? values[h.dial.key], title: h.dial.label })
     }
     for (const k of shownFields) if (!now.has(k)) field(k, null)
     shownFields = now
@@ -65,6 +65,7 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     const h = dials.hit(e.x, e.y)
     if (!h) return
     if (h.section) { dials.toggle(h.section); render() }
+    else if (h.act) { h.act(values); render(); if (h.remake) remake() }
     else if (h.dial.kind === 'button') { values.seed = Math.random().toString(36).slice(2, 8); remake() }
     else if (h.track) { drag = h; set(h, e.x) }
   })
@@ -74,7 +75,7 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
   })
   on?.('pointerup', () => { if (drag) { drag = null; remake() } })
   on?.('field', ({ key, value, done }) => {
-    values[key] = value
+    if (!typed(values, key, value)) return
     if (done) remake(); else remake(true)
   })
   on?.('resize', render)
