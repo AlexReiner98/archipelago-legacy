@@ -7,8 +7,8 @@ export const SCHEMES = {
   paper: { ground: '#f6f5f2', swell: 'rgba(11,10,10,0.18)', name: '#0b0a0a' },
 }
 
-export function paint(ctx, { drawn, name, weight = 1.6 }, scheme, { x = 0, y = 0, scale = 1 } = {}) {
-  const g = SCHEMES[scheme]
+export function paint(ctx, { drawn, name, weight = 1.6, ground }, scheme, { x = 0, y = 0, scale = 1 } = {}) {
+  const g = ground ?? SCHEMES[scheme]
   const w = GRID.width / 4, h = GRID.height / 4
   ctx.save()
   ctx.translate(x, y)

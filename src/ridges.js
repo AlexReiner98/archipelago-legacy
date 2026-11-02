@@ -44,7 +44,9 @@ export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.7
         const place = field.place((a + b) / 2 / cols, y / height)
         const pts = []
         for (let c = a; c <= b; c++) pts.push([c * step, base - (c === a || c === b ? 0 : Math.round(top[c]))])
-        marks.push({ y: base, top: pts, fill: stratum(palette.places[place % palette.places.length], k, row) })
+        let peak = 0
+        for (let c = a; c <= b; c++) peak = Math.max(peak, top[c])
+        marks.push({ y: base, top: pts, fill: palette.land(place, peak / lift, row) })
       }
     }
   }
@@ -59,12 +61,6 @@ function runs(hs, at) {
     if ((h <= at || i === hs.length - 1) && start >= 0) { out.push([start, h > at ? i : i - 1]); start = -1 }
   })
   return out
-}
-
-// A stratum's colour: its place's colours in order up the mountain, shifted a
-// little row by row so the bands do not line up like a flag.
-function stratum(colours, k, row) {
-  return colours[(k + ((row * 2654435761) >>> 0) % 2) % colours.length]
 }
 
 // A smooth wander between 0.45 and 1.55 along a row, its own for each row.
