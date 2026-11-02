@@ -1,110 +1,160 @@
-// Clouds over the peaks: white caps at one height above each row, cut in
-// slices on the rows as the land is. A slice is drawn just after the row it
-// floats over, so the land in front of that row covers it and the land behind
-// does not: the cloud wraps the peak it sits on. Where clouds gather is a
-// noise, weighed by how near the land below comes to the cloud's height
-// (From peaks) and by how far they may leave the land (Spread).
-import { GRID } from './ridges.js'
-import { random } from './random.js'
+// Clouds (spec section 8): what the land makes, banners and lee waves downwind,
+// spread over the sky from a field of their own, then shapes per row. A missing
+// neighbour at the side columns gives NaN, kept as the original keeps it (8.2).
+import { S, wrap } from './random.js'
+import { grow, sample } from './diffusion.js'
+import { border } from './land.js'
 
-// As the oracle hero draws them: a lip of 3, a rim of about 17 reached over
-// two columns, the heart rising up to 55 on the biggest; the cloud's height
-// above its row is 186 at a Height of 260.
-export const CLOUD = { fill: '#e7e4e0', stroke: 1.44, lip: 3, rim: 17, tip: 16, height: 186 / 260 }
-
-export function clouds(drawn, o = {}) {
-  const {
-    clouds = 0.35, cloudSize = 0.3, heart = 0.42, tips = 0, peaks = 0.95, spread = 0,
-    wind = 1, opacity = 1, shadow = 0, seed = 'hero', lift = 260,
-  } = o
-  // Below about a third, no cloud forms at all (as the real view, at its preset).
-  const cover = Math.max(0, (clouds - 0.35) / 0.65)
-  if (!cover) return []
-  const { step } = GRID
-  const width = (drawn.frame?.w ?? 1200) * 4, height = (drawn.frame?.h ?? 630) * 4
-  const cols = Math.floor(width / step)
-  const pitch = drawn.pitch ?? GRID.pitch
-  const alt = Math.round(lift * CLOUD.height)
-  const below = skylines(drawn.marks, cols, step)
-  const field = cloudNoise(`${seed}/sky`)
-  // A puff's size; a gale draws it out along the rows into a streak.
-  const fy = 90 + 520 * cloudSize, fx = fy * (1 + 2.5 * wind)
-  const bar = 0.12 + 0.75 * (1 - cover)
-  const fill = 0.12 + 0.88 * opacity
-  const out = []
-  for (let y = pitch * 2.5; y < height - pitch + alt; y += pitch) {
-    const base = Math.round(y), at = base - alt
-    if (at < pitch) continue
-    const sky = below.get(base)
-    const d = new Float32Array(cols + 1)
-    for (let c = 0; c <= cols; c++) {
-      const s = sky ? sky[c] : 0
-      const land = Math.min(1, s / 30)
-      const near = Math.min(1, s / (alt * 0.7))
-      const n = field(c * step / fx, at / fy)
-      // Off the land, only the thick of the noise makes a puff.
-      d[c] = Math.max(land * (1 - peaks + peaks * near) * (0.4 + 0.6 * n), spread * n ** 6)
+// 8.6: a row averaged over a window, dividing by the samples used.
+function blur(row, rad, repeat) {
+  const N = row.length, out = new Float64Array(N)
+  for (let i = 0; i < N; i++) {
+    let s = 0, n = 0
+    for (let d = -rad; d <= rad; d++) {
+      let k = i + d
+      if (repeat) k = wrap(k, N - 1)
+      else if (k < 0 || k >= N) continue
+      s += row[k]; n++
     }
-    for (const [a, b] of cloudRuns(d, bar)) {
-      if (b - a < 2) continue
-      const top = []
-      for (let c = a; c <= b; c++) {
-        const e = Math.min(c - a, b - c) * step
-        const ramp = Math.sin(Math.min(1, e / (CLOUD.tip * (1 - tips) + 1e-6)) * Math.PI / 2)
-        const swell = heart * 85 * Math.min(1, (d[c] - bar) / (1 - bar)) ** 2
-        const h = c === a || c === b ? CLOUD.lip + tips * (CLOUD.rim + swell) : CLOUD.lip + (CLOUD.rim + swell) * ramp
-        top.push([c * step, at - Math.round(Math.max(CLOUD.lip, h))])
-      }
-      if (shadow > 0) {
-        const drop = Math.round(pitch / 2)
-        out.push({ y: at + drop, depth: base, top: top.map(([x, py]) => [x, py + drop]), fill: '#0b0a0a', opacity: 0.3 * shadow, shade: true })
-      }
-      out.push({ y: at, depth: base, top, fill: CLOUD.fill, opacity: fill, cloud: true })
-    }
+    out[i] = s / n
   }
+  if (repeat) out[N - 1] = out[0]
   return out
 }
 
-// Each row's skyline from its land marks: how high land stands over each column.
-function skylines(marks, cols, step) {
-  const rows = new Map()
-  for (const m of marks) {
-    if (m.water) continue
-    let s = rows.get(m.y)
-    if (!s) rows.set(m.y, s = new Float32Array(cols + 1))
-    for (const [x, y] of m.top) {
-      const c = Math.round(x / step)
-      if (m.y - y > s[c]) s[c] = m.y - y
+// Every row's cloud amounts; null when there are no clouds.
+export function cloudField(w, o, rows, { g, N }) {
+  if (!(o.clouds > 0)) return null
+  const R = rows.length, repeat = w.repeat
+  let hmax = 1
+  for (const r of rows) for (const v of r.h) if (v > hmax) hmax = v
+  const Hn = (r, i) => (r < 0 || r >= R ? 0 : rows[r].h[i] / hmax)
+  const al = o.windDir * Math.PI / 180, wx = Math.cos(al), wy = Math.sin(al), s = o.wind
+  const ell = 1 - 0.85 * o.clouds
+  const col = f => (repeat ? wrap(f, N - 1) : f < 0 || f > N - 1 ? null : f)
+  const nb = i => (repeat ? wrap(i, N - 1) : i)
+  // 8.2: the cloud the land makes, softened.
+  let made = rows.map((_, r) => {
+    const out = new Float64Array(N)
+    for (let i = 0; i < N; i++) {
+      const hn = Hn(r, i), cap = S(ell, ell + 0.2, hn)
+      if (s <= 0 || hn <= 0) { out[i] = cap; continue }
+      const at = (rr, ii) => { const k = nb(ii); return k < 0 || k >= N ? NaN : Hn(rr, k) }
+      const gx = (at(r, i + 1) - at(r, i - 1)) / (2 * 2)
+      const gy = (Hn(r + 1, i) - Hn(r - 1, i)) / (2 * g)
+      const up = (wx * gx + wy * gy) * 3 * g
+      out[i] = Math.max(cap, 0.8 * Math.min(1, s) * S(0, 0.4, up) * S(0.5 * ell, ell, hn))
+    }
+    return blur(out, Math.max(1, Math.round(1.2 * g / 2)), repeat)
+  })
+  const soft = made.map((row, r) => row.map((v, i) => 0.25 * made[Math.max(0, r - 1)][i] + 0.5 * v + 0.25 * made[Math.min(R - 1, r + 1)][i]))
+  // 8.3: banners, caps and lee waves.
+  const rho = 8 * g * s * o.cloudSize, Lam = 3 * g * o.cloudSize
+  const dry = rows.map(() => new Float64Array(N))
+  const P = soft.map((row, r) => row.map((v, i) => {
+    let lv = v
+    if (s > 0) for (let t = 1; t <= 18; t++) {
+      const dist = t / 18 * rho
+      const rf = r - wy * dist / g, f = col(i - wx * dist / 2)
+      if (f == null || rf < 0 || rf > R - 1) continue
+      const r0 = Math.floor(rf), i0 = Math.floor(f), r1 = Math.min(R - 1, r0 + 1), i1 = Math.min(N - 1, i0 + 1)
+      const tr = rf - r0, ti = f - i0
+      const src = (soft[r0][i0] * (1 - ti) + soft[r0][i1] * ti) * (1 - tr) + (soft[r1][i0] * (1 - ti) + soft[r1][i1] * ti) * tr
+      if (src === 0 || Number.isNaN(src)) continue
+      const fade = Math.exp(-dist / (0.6 * rho)), cs = Math.cos(2 * Math.PI * dist / Lam)
+      const banner = S(0.7 * Lam, 0, dist)
+      const crest = dist > 0.5 * Lam ? S(0.55, 1, cs) * S(0.2, 1, s) : 0
+      lv = Math.max(lv, src * fade * Math.max(banner, 0.9 * crest))
+      if (dist > 0.25 * Lam) dry[r][i] = Math.max(dry[r][i], src * fade * S(0.2, 1, -cs))
+    }
+    return lv
+  }))
+  // 8.4: spread over the sky.
+  const p = Math.min(1, Math.max(0, o.fromPeaks))
+  const spread = o.spread > 0 ? spreadOf(w, o, P, dry, { g, N, R, wx, wy, s }) : null
+  made = P.map((row, r) => blur(row.map((v, i) => Math.max((0.5 + 0.5 * p) * v, (1 - 0.5 * p) * (spread ? spread[r][i] : 0))),
+    Math.max(1, Math.round(0.8 * g / 2)), repeat))
+  return { made, hmax, ell, p }
+}
+
+function spreadOf(w, o, P, dry, { g, N, R, wx, wy, s }) {
+  const repeat = w.repeat
+  const span = (N - 1) * 2, depth = (R - 1) * g, reach = 0.7 * o.spread * Math.max(span, depth)
+  const nq = repeat ? Math.round((N - 1) / 4) : Math.floor((N - 1) / 4) + 1
+  const d = P.map(row => Float64Array.from({ length: nq }, (_, q) => (row[Math.min(N - 1, 4 * q)] > 0.15 ? 0 : Infinity)))
+  const bias = 0.65 * Math.min(1, s)
+  const cost = (dq, dr) => {
+    const px = 4 * 2 * dq, pz = g * dr, len = Math.hypot(px, pz)
+    return len * (1 - bias * (px * wx + pz * wy) / len)
+  }
+  const relax = (r, q, offs) => {
+    for (const [oq, or] of offs) {
+      let qq = q + oq
+      const rr = r + or
+      if (rr < 0 || rr >= R) continue
+      if (repeat) qq = wrap(qq, nq)
+      else if (qq < 0 || qq >= nq) continue
+      const v = d[rr][qq] + cost(-oq, -or)
+      if (v < d[r][q]) d[r][q] = v
     }
   }
-  return rows
+  const fwd = [[-1, 0], [-1, -1], [0, -1], [1, -1]], back = fwd.map(([a, b]) => [-a, -b])
+  for (let k = 0; k < 3; k++) {
+    for (let r = 0; r < R; r++) for (let q = 0; q < nq; q++) relax(r, q, fwd)
+    for (let r = R - 1; r >= 0; r--) for (let q = nq - 1; q >= 0; q--) relax(r, q, back)
+  }
+  const field = grow({ nx: 64, ny: 64, pattern: 0.35, variety: 0.5, seed: 13 * o.seed + 5, steps: 2500 })
+  const tile = 300 * Math.max(0.1, o.cloudSize), st = 1.5 * Math.min(1, s)
+  let sx = 64 / tile / (1 + st * wx * wx)
+  if (repeat) sx = Math.max(1, Math.round(span * sx / 64)) * 64 / span
+  const sz = 64 / tile / (1 + 0.35 * st * wy * wy)
+  const lo = 0.6 - 0.45 * o.clouds
+  return P.map((row, r) => row.map((_, i) => {
+    const q = i / 4, q0f = Math.floor(q), t = q - q0f
+    const q0 = repeat ? wrap(q0f, nq) : Math.min(q0f, nq - 1), q1 = repeat ? wrap(q0 + 1, nq) : Math.min(q0 + 1, nq - 1)
+    if (d[r][q0] >= reach || d[r][q1] >= reach) return 0
+    const dist = d[r][q0] + (d[r][q1] - d[r][q0]) * t
+    const thr = lo + (1.02 - lo) * S(0, reach, dist) ** 0.6
+    return S(thr, thr + 0.12, sample(field, 64, 64, 2 * i * sx, r * g * sz)) * (1 - 0.85 * dry[r][i])
+  }))
 }
 
-function cloudRuns(d, at) {
-  const out = []
-  let start = -1
-  for (let i = 0; i < d.length; i++) {
-    if (d[i] > at && start < 0) start = i
-    if ((d[i] <= at || i === d.length - 1) && start >= 0) { out.push([start, d[i] > at ? i : i - 1]); start = -1 }
+// 8.5: one row's cloud shapes.
+export function cloudShapes(w, o, cf, r, { xs, y, yc, g }) {
+  const N = xs.length, made = cf.made[r], out = []
+  const base = y - 0.55 * g - Math.min(cf.ell * cf.hmax * (0.3 + 0.7 * cf.p), Math.max(0, y - 60 - 2 * g))
+  const cs = 0.9 * g
+  const amount = made.map((m, i) => m * S(0.2, 0.65, border(w, xs[i], y, yc, y - base + g * (0.15 + 1.8 * o.heart * Math.sqrt(m)))))
+  const runs = []
+  for (let i = 0; i < N;) {
+    if (!(amount[i] >= 0.05)) { i++; continue }
+    let j = i, most = 0
+    while (j < N && amount[j] >= 0.05) { most = Math.max(most, amount[j]); j++ }
+    runs.push({ i, j, from: i, length: j - 1 - i, most })
+    i = j
+  }
+  if (w.repeat && runs.length > 1 && runs[0].i === 0 && runs.at(-1).j === N) {
+    const a = runs[0], b = runs.at(-1)
+    const length = (a.j - 1) + (N - 1 - b.i), most = Math.max(a.most, b.most)
+    Object.assign(a, { length, most, from: b.i - (N - 1) })
+    Object.assign(b, { length, most })
+  }
+  for (const run of runs) {
+    if (run.j - run.i < 3 && !(w.repeat && (run.i === 0 || run.j === N))) continue
+    const whole = w.repeat && run.i === 0 && run.j === N
+    const kb = 0.9 / Math.max(0.1, o.cloudSize)
+    const tops = []
+    for (let qc = run.i; qc < run.j; qc++) {
+      const along = whole ? 1 : 1 - Math.abs(2 * (qc - run.from) / Math.max(1, run.length) - 1) ** 2.5
+      const cw = S(0, 1, Math.min(amount[qc] / run.most, along))
+      const lift = o.tips + (o.heart - o.tips) * cw
+      const raw = Math.sqrt(run.most) * lift * g * (0.9 + 0.9 * w.R(w.AP, xs[qc], 1.6 * kb, 7, kb * yc))
+      const n = Math.floor(raw / cs)
+      tops.push([xs[qc], base - cs * (n + S(0.05, 1, raw / cs - n)) - 0.15 * g])
+    }
+    const xa = xs[run.i], xb = xs[run.j - 1]
+    if (o.shadow > 0) out.push({ kind: 'shadow', shadow: o.shadow, pts: [[xa, y - 0.12 * g], [xb, y - 0.12 * g], [xb, y + 0.12 * g], [xa, y + 0.12 * g]] })
+    out.push({ kind: 'cloud', pts: [[xa, base], ...tops, [xb, base]] })
   }
   return out
-}
-
-// Two octaves of value noise on a seeded lattice, stretched to fill 0..1.
-function cloudNoise(seed) {
-  const rand = random(seed)
-  const N = 256, cells = Float32Array.from({ length: N * N }, rand)
-  const at = (i, j) => cells[(((j % N) + N) % N) * N + (((i % N) + N) % N)]
-  const ease = t => t * t * (3 - 2 * t)
-  const one = (x, y) => {
-    const i = Math.floor(x), j = Math.floor(y), u = ease(x - i), v = ease(y - j)
-    const top = at(i, j) * (1 - u) + at(i + 1, j) * u
-    const bot = at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u
-    return top * (1 - v) + bot * v
-  }
-  return (x, y) => {
-    const n = (one(x, y) * 3 + one(x * 2.3 + 17, y * 2.3 + 5)) / 4
-    const t = Math.max(0, Math.min(1, (n - 0.2) / 0.6))
-    return t * t * (3 - 2 * t)
-  }
 }

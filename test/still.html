@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
+<canvas id="c"></canvas>
+<script type="module">
+// A preset's picture alone, at 1:1, with its name: test/still.html#Share
+import { picture, paint, text, PRESETS } from '../dist/still.js'
+const name = decodeURIComponent(location.hash.slice(1)) || 'Share'
+const o = PRESETS[name]
+const t = performance.now()
+const made = picture(o, text)
+const c = document.getElementById('c')
+c.width = made.W; c.height = made.H
+paint(c.getContext('2d'), made, o)
+document.title = `${name}: ${made.list.length} shapes in ${Math.round(performance.now() - t)} ms`
+</script>

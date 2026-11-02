@@ -1,29 +1,94 @@
-// One picture: the name set first, the land cleared round it, then cut into rows.
-// Every dial is an option here, under the name the panel gives it.
-import { land } from './land.js'
-import { ridges, FRAMES } from './ridges.js'
-import { title } from './title.js'
-import { colours } from './palette.js'
-import { clouds } from './clouds.js'
+// One picture from a setup (spec sections 1 to 8): the frame and rows, the land,
+// every row's heights, then its shapes in drawing order with their colours.
+// Text (the letter, the clearing, Flow and the name) comes from text.js when a
+// canvas can set type; without one, the picture is made as if they were off.
+import { mulberry } from './random.js'
+import { world, settleForms, M } from './land.js'
+import { heights, shapes, clearingRoom } from './rows.js'
+import { cloudField, cloudShapes } from './clouds.js'
+import { FRAMES } from './presets.js'
+import { byKey, enrich, waters, lands, landColour, luma, assignPalettes, PLACE_ORDER } from './colour.js'
 
-export function picture(face, o = {}) {
-  const { seed = 'hero', text = 'Archipelago', clear = 0.06 } = o
-  const frame = FRAMES[o.frame] ?? FRAMES.share
-  const { w, h } = frame
-  const name = text ? title(face, text, { size: o.size, track: o.track, width: w, height: h }) : null
-  const box = name && { x0: name.box.x0 / w, x1: name.box.x1 / w, y0: name.box.y0 / h, y1: name.box.y1 / h, margin: clear }
-  // Seeded with a letter: its outline set at the frame's middle, its em the
-  // Letter size's share of the frame's height.
-  const ch = o.seedLetter && String(o.letter ?? 'A').trim()[0]?.toUpperCase()
-  const em = Math.min(h, w * 0.6) * (o.letterSize ?? 0.8)
-  const letter = ch && { d: face.line(ch, { x: w / 2 - face.line(ch, { size: em }).width / 2, y: h / 2 + em * 0.69 / 2, size: em }).d, strength: o.letterStrength ?? 0.65 }
-  const field = land({ seed, clearing: box, land: o.land, archipelagos: o.archipelagos, warp: o.warp, edges: o.edges, grain: o.grain,
-    mode: o.mode, pattern: o.pattern, variety: o.variety, noise: o.noise, islands: o.islands, slopeVariety: o.slopeVariety,
-    peaks: o.peaks, rugged: o.rugged, relief: o.relief, foothills: o.foothills, repeat: o.repeat, hierarchy: o.hierarchy, age: o.age, letter, frame,
-    rows: Math.round(240 * h / w) })
-  const palette = colours({ palette: o.palette, swatches: o.swatches, photos: o.photos, richness: o.richness, ground: o.ground, seed, places: field.places })
-  const drawn = ridges(field, { palette, lift: o.lift, slope: o.slope, band: o.band, shallows: o.shallows, rows: o.rows, frame })
-  drawn.clouds = clouds(drawn, { seed, lift: o.lift, clouds: o.clouds, cloudSize: o.cloudSize, heart: o.heart, tips: o.tips,
-    peaks: o.fromPeaks, spread: o.spread, wind: o.wind, opacity: o.opacity, shadow: o.shadow })
-  return { drawn, name, weight: o.weight ?? 1.6, ground: palette.ground }
+// A palette as the panel holds it: raw, with any edits or shuffle on top.
+export const paletteOf = (o, key) => ({ ...byKey(key), ...(o.custom?.[key] ?? {}) })
+
+export function picture(o, text = null) {
+  const { w: W, h: H } = FRAMES[o.frame] ?? FRAMES.page
+  const R = Math.max(1, Math.round(o.rows * (H - 120) / 880))
+  const g = (H - 2 * M) / R
+  const N = o.repeat ? Math.floor(W / 2) + 1 : Math.floor((W - 120) / 2) + 1
+  const xs = Float64Array.from({ length: N }, (_, i) => (o.repeat ? 2 * i : M + 2 * i))
+  const main = mulberry(7919 * o.seed)
+  const w = world(o, { W, H }, main)
+
+  // 6.6: which palette each archipelago takes.
+  let groups = []
+  if (w.anchorKeys) groups = w.anchorKeys
+  else if (w.mode !== 'noise') {
+    const ticked = PLACE_ORDER.filter(k => (o.ticked ?? []).includes(k))
+    const candidates = [o.palette, ...ticked.filter(k => k !== o.palette)]
+    const sets = w.chained ? w.chains.map(c => c.pts) : w.sets ?? []
+    groups = assignPalettes(o.palette, candidates, sets)
+  }
+  settleForms(w, groups)
+
+  // The text grids, when a canvas can set them.
+  const grids = text ? text.grids(o, { W, H }) : {}
+  if (grids.clearing) clearingRoom(grids.clearing, H)
+
+  const rows = []
+  for (let r = 0; r < R; r++) {
+    const y = M + (r + 1) * g
+    rows.push(heights(w, o, r, { xs, y, g, letter: grids.letter, clearing: grids.clearing }))
+  }
+  const cf = cloudField(w, o, rows, { g, N })
+  const list = []
+  const wrapStart = { v: null }
+  for (let r = 0; r < R; r++) {
+    const y = M + (r + 1) * g
+    list.push(...shapes(w, o, rows[r], { xs, y, g, main, wrapStart }))
+    if (cf) list.push(...cloudShapes(w, o, cf, r, { xs, y, yc: rows[r].yc, g }))
+  }
+
+  // Colours: the base palette, each archipelago's, the ground.
+  const rich = key => enrich(paletteOf(o, key), o.richness)
+  const base = rich(o.palette)
+  const ground = o.background ?? waters(base).deep
+  const light = luma(ground) > 140
+  const looks = new Map()
+  const look = key => {
+    if (!looks.has(key)) { const p = rich(key); looks.set(key, { water: waters(p), land: lands(p) }) }
+    return looks.get(key)
+  }
+  const keyOf = gi => groups[gi] ?? o.palette
+  for (const s of list) {
+    if (s.kind === 'shallow') s.fill = look(keyOf(s.group)).water.shallow[s.depth]
+    else if (s.kind === 'land') s.fill = landColour(look(keyOf(s.group)).land, s.fill, { small: s.small, tone: s.tone, photos: o.photos })
+  }
+  const made = { W, H, R, g, N, xs, list, ground, light, base, groups, rows, world: w, name: grids.name ?? null }
+  swellReach(made, o)
+  if (text) text.after?.(made, o, grids)
+  return made
+}
+
+// 5.5: Swell reach widens the lines and adds more at the same gap.
+function swellReach(made, o) {
+  const lines = made.list.filter(s => s.kind === 'line')
+  made.lines = lines.map(l => l.pts[0][1])
+  const b = o.swellReach
+  if (!(b > 0) || lines.length < 2) return
+  const { W, H } = made
+  const ys = made.lines, gap = (ys.at(-1) - ys[0]) / (ys.length - 1)
+  const x0 = lines[0].pts[0][0], x1 = lines[0].pts.at(-1)[0]
+  const left = x0 * (1 - b), right = W - (W - x1) * (1 - b)
+  const line = y => ({ kind: 'line', extra: true, pts: [[left, y], [right, y]] })
+  for (const l of lines) l.pts = [[left, l.pts[0][1]], [right, l.pts[0][1]]]
+  const above = []
+  for (let y = ys[0] - gap; y >= ys[0] * (1 - b) - 1e-6; y -= gap) above.unshift(line(y))
+  const below = []
+  for (let y = ys.at(-1) + gap; y <= H - (H - ys.at(-1)) * (1 - b) + 1e-6; y += gap) below.push(line(y))
+  const at = made.list.indexOf(lines.at(-1)) + 1
+  made.list.splice(at, 0, ...below)
+  made.list.unshift(...above)
+  made.lines = [...above, ...lines, ...below].map(l => l.pts[0][1]).sort((a, c) => a - c)
 }

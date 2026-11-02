@@ -1,261 +1,317 @@
-// Land: where it may be and how high it stands, in one of four modes. The
-// default grows a reaction-diffusion pattern (Gray-Scott) over the whole sea
-// patch; the others take a field of noise, chains of islands, or the pattern
-// kept along the chains. The land is kept clear of the name and the frame's
-// edges, may be seeded with a letter, and is raised from the shore to peaks.
-import { random } from './random.js'
-import { chains } from './chains.js'
-import { letterMask } from './letter.js'
+// Land (spec section 3): the page noises, chains, the diffusion field with its
+// islands and archipelagos, anchors and territory, the calm border, and the land
+// value, band, gate, group, place and rank at a point, with its landform.
+import { mulberry, fbm, S, clamp, wrap } from './random.js'
+import { grow, sample } from './diffusion.js'
+import { byKey, PLACE_ORDER } from './colour.js'
 
-// Feed and kill along the Pattern dial: spots at 0, worms at 0.7, coral at 1.
-const PATTERNS = [[0, 0.0367, 0.0649], [0.7, 0.046, 0.063], [1, 0.0545, 0.062]]
-const ONE_FIELD = 6 // the place whose colours "one field" takes: the grey blues
+export const M = 60
+const NEUTRAL = { rise: 1, rugged: 0, step: 1, soft: 0, top: 0, cliff: 0, atoll: 0 }
+const KEYS = Object.keys(NEUTRAL)
 
-export function land(opts = {}) {
-  const o = {
-    seed: 1, cols: 240, rows: 126, steps: 3000, mode: 'diffusion', pattern: 0.7, scale: 1,
-    archipelagos: 7, variety: 0.25, warp: 0.5, noise: 0.2, land: 0.3, edges: 0.35,
-    islands: 0, slopeVariety: 0.3, peaks: 0, rugged: 0.8, relief: 1, foothills: 0.5,
-    repeat: false, hierarchy: 0, age: 0, letter: null, clearing: null, slope: 0.18, grain: 2.1,
-    ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined)),
+// The world: everything about the land that does not change along a row.
+export function world(o, { W, H }, main) {
+  const A = W / 800
+  const repeat = !!o.repeat
+  const C = (2 + 10 * o.islands) * A
+  const Cs = repeat ? Math.round(C) : C
+  const AL = fbm(3, o.seed, repeat ? Math.round(C) : 0)
+  const AC = fbm(3, o.seed + 1, repeat ? Math.round(3 * C) : 0)
+  const AP = fbm(2, o.seed + 6, repeat ? Math.round(4 * C) : 0)
+  const c = x => (x / W) * Cs
+  // R(F; x, k, o, b): a page noise read along x, blended across the seam when repeating.
+  const R = (F, x, k, off, b) => {
+    if (!repeat) return F(c(x) * k + off, b)
+    const t = x / W
+    return (1 - t) * F(c(x) * k + off, b) + t * F(c(x - W) * k + off, b)
   }
-  const rnd = random(o.seed)
-  // The dials' own noises draw from a second source, so the preset's land stays as it was.
-  const more = random(o.seed + ' dials')
-  const { cols, rows, mode } = o
-  const n = cols * rows
-  // With Repeat on, the field is read twice across the width, and grown so it tiles.
-  const across = fx => (o.repeat ? (fx * 2) % 1 : fx)
-  // The pattern is grown on a coarser grid, so its worms are broad as islands.
-  const coarse = { ...o, cols: Math.round(cols / o.grain / (o.repeat ? 2 : 1)), rows: Math.round(rows / o.grain) }
-  const grown = mode === 'diffusion' || mode === 'along' ? diffuse(coarse, rnd, more) : null
-  // Whose colours: one place per archipelago, standing round the middle as round a name.
-  const centres = []
-  for (let k = 0; k < o.archipelagos; k++) {
-    const a = 2 * Math.PI * (k + 0.6 * rnd()) / o.archipelagos
-    centres.push({ x: 0.5 + 0.4 * Math.cos(a), y: 0.5 + 0.34 * Math.sin(a) })
+  const mode = o.source ?? 'chains'
+  const chained = mode === 'chains' || mode === 'diffusion-chains'
+  const grown = mode === 'diffusion' || mode === 'diffusion-chains'
+  const w = { W, H, A, C, Cs, repeat, AL, AC, AP, R, mode, chained, grown, o }
+
+  // 3.9: anchors, when Place them as on a map is in force.
+  const ticked = PLACE_ORDER.filter(k => (o.ticked ?? []).includes(k))
+  const places = [o.palette, ...ticked.filter(k => k !== o.palette)].filter(k => byKey(k)?.lat != null)
+  w.anchors = o.onMap && mode !== 'noise' ? anchorsOf(places, W, H) : null
+  w.anchorKeys = w.anchors ? places : null
+  w.territory = () => 1
+  if (w.anchors && w.anchors.length >= 2) {
+    const near = w.anchors.map((a, i) => Math.min(...w.anchors.filter((_, j) => j !== i).map(b => Math.hypot(a[0] - b[0], a[1] - b[1]))))
+    const Q = [...near].sort((a, b) => a - b)[Math.floor(near.length / 2)] * 1.35
+    w.territory = (x, y) => S(1.25 * Q, 0.7 * Q, Math.min(...w.anchors.map(a => Math.hypot(x - a[0], y - a[1]))))
   }
-  const loop = o.repeat
-  const warp = noise(rnd, 5, loop)
-  const relief = noise(rnd, 23, loop)
-  const broad = noise(more, 12, loop), fine = noise(more, 9, loop), lean = noise(more, 4, loop), knoll = noise(more, 11, loop)
-  const chain = mode === 'chains' || mode === 'along'
-    ? chains(more, { count: o.archipelagos, hierarchy: mode === 'chains' ? o.hierarchy : 0, land: o.land }) : null
-  const pattern = new Float32Array(n), rough = new Float32Array(n)
-  const reach = new Float32Array(n), band = new Float32Array(n).fill(1)
-  const place = new Uint8Array(n)
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    const i = y * cols + x
-    const fx = x / (cols - 1), fy = y / (rows - 1), ax = across(fx)
-    const wx = ax + 0.08 * o.warp * (warp(ax * 3, fy * 3) - 0.5)
-    const wy = fy + 0.08 * o.warp * (warp(ax * 3 + 7, fy * 3 + 3) - 0.5)
-    // Noise mixed into the pattern gathers it into masses (pure: none, mixed: all).
-    const mass = fbm(broad, ax, fy, 3)
-    let p = grown ? sample(grown, coarse.cols, coarse.rows, ax * (coarse.cols - 1), fy * (coarse.rows - 1)) : 0
-    if (mode === 'noise') { p = mass; place[i] = ONE_FIELD }
-    else if (mode === 'chains') {
-      // Each island's shore is roughened by noise, so they are not discs.
-      const r = chain.raise(wx, wy)
-      p = Math.max(0, Math.min(1, 0.5 + r.v + 0.5 * (fbm(fine, ax, fy, 1) - 0.5)))
-      place[i] = r.k
-    } else {
-      p = (1 - o.noise) * p + o.noise * mass
-      // Land may be anywhere in the sea patch; the archipelagos only say whose
-      // colours a stretch of it takes (the nearest place, after the warp).
-      if (mode === 'along') place[i] = chain.near(wx, wy).k
-      else {
-        let near = Infinity
-        centres.forEach((c, k) => {
-          const dx = (wx - c.x) * 1.9, dy = wy - c.y, dd = dx * dx + dy * dy
-          if (dd < near) { near = dd; place[i] = k }
-        })
+
+  // 3.3: chains, from the main stream.
+  w.chains = []
+  if (chained) {
+    const count = w.anchors ? w.anchors.length : o.archipelagos
+    for (let n = 0; n < count; n++) {
+      const anchor = w.anchors?.[n]
+      const centre = anchor ?? [M + main() * (W - 2 * M), M + main() * (H - 2 * M)]
+      const a = Math.PI * main(), len = (0.35 + 0.4 * main()) * W, bend = (main() - 0.5) * 0.7 * len
+      const ca = Math.cos(a), sa = Math.sin(a)
+      const P0 = [centre[0] - ca * len / 2, centre[1] - sa * len / 2], P2 = [centre[0] + ca * len / 2, centre[1] + sa * len / 2]
+      const P1 = [centre[0] - sa * bend, centre[1] + ca * bend]
+      const pts = []
+      for (let i = 0; i <= 32; i++) {
+        const t = i / 32, u = 1 - t
+        let p = [u * u * P0[0] + 2 * u * t * P1[0] + t * t * P2[0], u * u * P0[1] + 2 * u * t * P1[1] + t * t * P2[1]]
+        if (anchor) p = [centre[0] + 0.5 * (p[0] - centre[0]), centre[1] + 0.5 * (p[1] - centre[1])]
+        pts.push(p)
+      }
+      const width = (0.08 + 0.08 * main()) * W * (0.6 + o.land) * (anchor ? 0.8 : 1)
+      w.chains.push({ pts, width })
+    }
+  }
+
+  if (grown) growField(w, o)
+  w.forms = formsOf(w, o)
+  return w
+}
+
+function anchorsOf(keys, W, H) {
+  const axis = vals => {
+    const lo = Math.min(...vals), hi = Math.max(...vals)
+    const sorted = [...vals].sort((a, b) => a - b)
+    return vals.map(v => {
+      const lin = hi === lo ? 0.5 : (v - lo) / (hi - lo)
+      const rank = vals.length === 1 ? 0.5 : sorted.indexOf(v) / (vals.length - 1)
+      return 0.3 * lin + 0.7 * rank
+    })
+  }
+  const sx = axis(keys.map(k => byKey(k).lon)), sy = axis(keys.map(k => byKey(k).lat))
+  return keys.map((_, i) => [(0.14 + 0.72 * sx[i]) * W, (0.14 + 0.72 * (1 - sy[i])) * H])
+}
+
+// 3.3: how strongly the chains claim a point: every chain's strength, the claiming one and its t.
+export function claim(w, x, y) {
+  const cs = []
+  let best = 0, g = 0, t = 0
+  w.chains.forEach((ch, n) => {
+    let m = Infinity, at = 0
+    ch.pts.forEach((p, i) => {
+      let dx = Math.abs(x - p[0])
+      if (w.repeat) dx = Math.min(dx, w.W - dx)
+      const d = dx * dx + (y - p[1]) ** 2
+      if (d < m) { m = d; at = i }
+    })
+    const c = 1 - S(0, ch.width, Math.sqrt(m))
+    cs.push(c)
+    if (c > best) { best = c; g = n; t = at / 32 }
+  })
+  return { c: best, g, t, cs }
+}
+
+const torus = (ax, ay, bx, by, nx, ny) => {
+  let dx = Math.abs(ax - bx), dy = Math.abs(ay - by)
+  dx = Math.min(dx, nx - dx); dy = Math.min(dy, ny - dy)
+  return Math.hypot(dx, dy)
+}
+
+// 3.4 and 3.5: the field, its islands, and the archipelagos they group into.
+function growField(w, o) {
+  const { W, H, A } = w
+  const nx = Math.max(16, Math.round((40 + 70 * o.scale) * A)), ny = Math.round(nx * H / W)
+  const v = grow({ nx, ny, pattern: o.pattern, variety: o.variety, seed: o.seed })
+  const lambda = 0.62 - 0.5 * o.land
+  Object.assign(w, { nx, ny, field: v, lambda })
+  if (w.chained) return
+  // Islands: flood fills in index order.
+  const island = new Int32Array(nx * ny).fill(-1)
+  const islands = []
+  for (let c0 = 0; c0 < nx * ny; c0++) {
+    if (island[c0] >= 0 || v[c0] < lambda) continue
+    const id = islands.length
+    let n = 0, sx = 0, cx = 0, sy = 0, cy = 0
+    const stack = [c0]
+    island[c0] = id
+    while (stack.length) {
+      const c = stack.pop()
+      const x = c % nx, y = (c - x) / nx
+      n++
+      sx += Math.sin(2 * Math.PI * x / nx); cx += Math.cos(2 * Math.PI * x / nx)
+      sy += Math.sin(2 * Math.PI * y / ny); cy += Math.cos(2 * Math.PI * y / ny)
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const d = wrap(y + dy, ny) * nx + wrap(x + dx, nx)
+        if (island[d] < 0 && v[d] >= lambda) { island[d] = id; stack.push(d) }
       }
     }
-    // Heights are roughened by the pattern itself, not by the noise mixed into where land is.
-    rough[i] = grown && mode !== 'noise' ? sample(grown, coarse.cols, coarse.rows, ax * (coarse.cols - 1), fy * (coarse.rows - 1)) : p
-    // Islands: thin channels of fine noise break the land into small pieces.
-    if (o.islands > 0) p *= smooth(0, 0.3 * o.islands, Math.abs(2 * fine(ax * 9, fy * 9) - 1))
-    pattern[i] = p
-    let m = 1
-    // The clearing: a rounded box round the name, its margin the Clearing dial.
-    const c = o.clearing
-    if (c) {
-      const rx = (c.x1 - c.x0) / 2 + c.margin * 2.5, ry = (c.y1 - c.y0) / 2 + c.margin * 0.7
-      const t = (Math.abs(fx - (c.x0 + c.x1) / 2) / rx) ** 4 + (Math.abs(fy - (c.y0 + c.y1) / 2) / ry) ** 4
-      m *= smooth(0.6, 1.4, t)
+    islands.push({ n, x: wrap(Math.atan2(sx, cx) / (2 * Math.PI) * nx, nx), y: wrap(Math.atan2(sy, cy) / (2 * Math.PI) * ny, ny) })
+  }
+  let k = w.anchors ? w.anchors.length : Math.max(1, o.archipelagos)
+  const byIsland = islands.length >= k
+  const points = byIsland ? islands.map(i => ({ x: i.x, y: i.y, n: i.n }))
+    : [...Array(Math.ceil(nx * ny / 3)).keys()].map(i => i * 3).filter(c => v[c] >= lambda).map(c => ({ x: c % nx, y: Math.floor(c / nx), n: 1 }))
+  const dist = w.anchors ? (a, b) => Math.hypot(a.x - b.x, a.y - b.y) : (a, b) => torus(a.x, a.y, b.x, b.y, nx, ny)
+  let centres, assign = new Int32Array(points.length)
+  const nearest = p => { let best = Infinity, g = 0; centres.forEach((c, i) => { const d = dist(p, c); if (d < best) { best = d; g = i } }); return g }
+  if (w.anchors) {
+    centres = w.anchors.map(([x, y]) => ({ x: x / W * nx, y: y / H * ny }))
+    points.forEach((p, i) => { assign[i] = nearest(p) })
+  } else if (points.length) {
+    k = clamp(k, 1, points.length)
+    let top = 0
+    points.forEach((p, i) => { if (p.n > points[top].n) top = i })
+    centres = [{ x: points[top].x, y: points[top].y }]
+    const starts = mulberry(31 * o.seed + 3)
+    const spread = p => Math.min(...centres.map(c => dist(p, c)))
+    while (centres.length < k) {
+      let pick = 0
+      for (let b = 1; b < points.length; b++) {
+        const r = starts()
+        if (spread(points[b]) * (0.7 + 0.6 * r) > spread(points[pick])) pick = b
+      }
+      centres.push({ x: points[pick].x, y: points[pick].y })
     }
-    const edge = Math.min(fx, 1 - fx, (fy - 0.1) * 1.9, (0.92 - fy) * 1.9)
-    m *= smooth(0, 0.05 + 0.25 * o.edges, edge)
-    // Along chains: the pattern is kept only within a band round each arc.
-    if (mode === 'along') band[i] = 1 - smooth(0.05, 0.14, chain.near(wx, wy).d)
-    reach[i] = m
-  }
-  // A letter: the land fills its strokes as the strength goes to clear, and
-  // stays out of the rest, where the pattern is drowned to shallows.
-  const seed = o.letter && letterMask(o.letter.d, { cols, rows, width: o.frame?.w, height: o.frame?.h, soft: 6 * (1 - o.letter.strength) })
-  const wet = new Float32Array(n)
-  for (let i = 0; i < n; i++) wet[i] = reach[i] * (mode === 'chains' ? pattern[i] : 0.5 + 0.5 * pattern[i])
-  // Chains are their islands; the other modes keep the Land dial's share of the frame.
-  // The shore is found before the bands narrow the land, so along chains is
-  // the pattern's own land, kept where the arcs pass.
-  const shore = mode === 'chains' ? 0.5 + 0.1 * o.age : quantile(wet, 1 - o.land * 0.8)
-  for (let i = 0; i < n; i++) { wet[i] *= band[i]; reach[i] *= band[i] }
-  // The letter's fill rises from the strength's middle: the pattern's own land
-  // inside the letter (fragments) at the preset, the whole letter at clear.
-  if (seed) for (let i = 0; i < n; i++) {
-    const fill = smooth(0.5, 1, o.letter.strength) * seed[i]
-    if (fill > 0) { wet[i] += (Math.max(wet[i], reach[i]) - wet[i]) * fill * 1.2; rough[i] = Math.max(rough[i], fill) }
-  }
-  const isLand = new Uint8Array(n)
-  for (let i = 0; i < n; i++) isLand[i] = wet[i] > shore && (!seed || seed[i] > 0.5) ? 1 : 0
-  const inland = distance(isLand, cols, rows, 1)
-  const offshore = distance(isLand, cols, rows, 0)
-  // Chains stand in wide shallows.
-  const shelf = mode === 'chains' ? 8 : 5
-  // Height: below 0 is water (its depth from the shore), above 0 land rising
-  // inland, roughened by the pattern so ridges carry peaks.
-  const h = new Float32Array(n)
-  const sharp = 0.65 * o.rugged / 0.8
-  for (let i = 0; i < n; i++) {
-    const fx = across((i % cols) / (cols - 1)), fy = Math.floor(i / cols) / (rows - 1)
-    if (!isLand[i]) {
-      const drowned = seed && wet[i] > shore ? -0.2 - o.letter.strength : -1
-      h[i] = Math.max(drowned, -Math.min(1, offshore[i] / shelf))
-      continue
+    const off = (a, b, m) => wrap(a - b + 1.5 * m, m) - m / 2
+    for (let round = 0; round < 10; round++) {
+      points.forEach((p, i) => { assign[i] = nearest(p) })
+      centres.forEach((c, g) => {
+        let sx = 0, sy = 0, n = 0
+        points.forEach((p, i) => { if (assign[i] === g) { sx += off(p.x, c.x, nx); sy += off(p.y, c.y, ny); n++ } })
+        if (n) { c.x = wrap(c.x + sx / n, nx); c.y = wrap(c.y + sy / n, ny) }
+      })
     }
-    // Slope variety: how fast the land rises inland wanders across the frame.
-    const rise = o.slope * Math.max(0.2, 1 + 1.6 * o.slopeVariety * (2 * lean(fx * 4, fy * 4) - 1))
-    // Ridged noise: peaks along creases, so each row's skyline has its own summits.
-    // Rugged weighs them: smooth hills at 0, the preset's peaks at 0.8.
-    const crest = 1 - Math.abs(2 * relief(fx * 23 * 1.9, fy * 23) - 1)
-    // Relief: heights follow the pattern (varied), or stand alike (even).
-    const form = o.relief * (0.15 + 0.85 * rough[i] ** 1.5) + (1 - o.relief) * 0.6
-    let v = Math.min(1, inland[i] * rise) * form * (1 - sharp * (1 - crest ** 2))
-    // Foothills: low land gets more (or fewer) knolls than the preset's.
-    v += (o.foothills - 0.5) * 0.5 * knoll(fx * 11, fy * 11) * (1 - v) ** 2
-    // Age wears a chain's islands down.
-    if (mode === 'chains') v *= 1 - 0.5 * o.age
-    v = Math.max(0.01, v)
-    // Peaks: the sea rises through the land, leaving summits above flat shallows.
-    const sea = o.peaks * 0.85
-    h[i] = v > sea ? (v - sea) / (1 - sea) : -0.2
+  } else centres = []
+  // The group of every land cell.
+  const group = new Int32Array(nx * ny).fill(-1)
+  for (let c = 0; c < nx * ny; c++) if (island[c] >= 0) {
+    group[c] = byIsland ? assign[island[c]] : nearest({ x: c % nx, y: Math.floor(c / nx) })
   }
-  return {
-    cols, rows, h, reach, places: chain ? chain.lines.length : centres.length,
-    place: (fx, fy) => place[Math.round(fy * (rows - 1)) * cols + Math.round(fx * (cols - 1))],
-    at: (fx, fy) => sample(h, cols, rows, fx * (cols - 1), fy * (rows - 1)),
-    sea: (fx, fy) => sample(reach, cols, rows, fx * (cols - 1), fy * (rows - 1)),
+  const seaGroup = (x, y) => {
+    let best = Infinity, g = 0
+    centres.forEach((c, i) => { const d = torus(x, y, c.x, c.y, nx, ny); if (d < best) { best = d; g = i } })
+    return g
+  }
+  // Ranks within each group, largest island first.
+  const rank = new Float64Array(islands.length).fill(1)
+  const islandGroup = islands.map(i => {
+    const c = (Math.round(i.y) % ny) * nx + (Math.round(i.x) % nx)
+    // A middle at sea: the spec leaves it open. The check values hold only if
+    // sampled grouping reads group 0 there and island grouping reads none.
+    return group[c] >= 0 ? group[c] : byIsland ? -1 : 0
+  })
+  for (let g = 0; g < centres.length; g++) {
+    const mine = islands.map((_, i) => i).filter(i => islandGroup[i] === g).sort((a, b) => islands[b].n - islands[a].n)
+    mine.forEach((i, pos) => { rank[i] = (pos + 1) ** -0.6 })
+  }
+  // Each archipelago's points in page units, for the palettes (6.6).
+  const sets = centres.map((c, g) => {
+    const mine = points.filter((_, i) => assign[i] === g).map(p => [p.x / nx * W, p.y / ny * H])
+    return mine.length ? mine : [[c.x / nx * W, c.y / ny * H]]
+  })
+  Object.assign(w, { islands, island, group, centres, rank, seaGroup, sets, points, assign })
+  w.groupAt = (x, y) => {
+    const fx = x / W * nx, fy = y / H * ny
+    const c = wrap(Math.floor(fy), ny) * nx + wrap(Math.floor(fx), nx)
+    if (group[c] >= 0) return { g: group[c], rank: rank[island[c]] }
+    return { g: centres.length ? seaGroup(fx, fy) : 0, rank: 1 }
   }
 }
 
-function diffuse(o, rnd, more) {
-  const { cols, rows } = o
-  const n = cols * rows
-  let u = new Float32Array(n).fill(1), v = new Float32Array(n)
-  // Seeds are small patches: a single cell of V dies away.
-  for (let k = 0; k < Math.max(8, Math.round(n / 120)); k++) {
-    const cx = Math.floor(rnd() * cols), cy = Math.floor(rnd() * rows)
-    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
-      const i = ((cy + y + rows) % rows) * cols + ((cx + x + cols) % cols)
-      u[i] = 0.5; v[i] = 0.25 + 0.05 * rnd()
+// 3.5: the field as read at a page point.
+export function fieldAt(w, x, y, yc) {
+  const { R, AL, o } = w
+  const om = 96 * o.warp
+  const x2 = x + 2 * om * (R(AL, x, 2, 7, 2 * yc) - 0.5)
+  const y2 = y + 2 * om * (R(AL, x, 2, 0, 2 * yc + 7) - 0.5)
+  const n = clamp((R(AL, x, 1, 0, yc) - 0.5) * 2.2 + 0.5, 0, 1)
+  return (1 - o.noise) * sample(w.field, w.nx, w.ny, x2 / w.W * w.nx, y2 / w.H * w.ny) + o.noise * n
+}
+
+// 3.6: land at a point.
+export function landAt(w, x, y, yc) {
+  const { R, AL, o, mode } = w
+  if (mode === 'noise') {
+    const lo = 0.95 - o.land
+    return { u: R(AL, x, 1, 0, yc), lo, hi: lo + 0.17, gate: 1, g: 0, t: 0, rank: 1 }
+  }
+  if (mode === 'diffusion') {
+    const { g, rank } = w.groupAt(x, y)
+    const lo = w.lambda + 0.18 * o.hierarchy * (1 - rank)
+    return { u: fieldAt(w, x, y, yc), lo, hi: lo + 0.12, gate: 1, g, t: 0, rank }
+  }
+  const cl = claim(w, x, y)
+  const rho = Math.max(0.02, 1 - 0.75 * o.hierarchy * (1 - Math.exp(-(((cl.t - 0.12) / 0.25) ** 2))))
+  if (mode === 'chains') {
+    const lo = 0.78 - 0.6 * o.land
+    return { u: cl.c * rho * (0.2 + 1.3 * R(AL, x, 2.5, 0, 2.5 * yc)), lo, hi: lo + 0.14, gate: 1, g: cl.g, t: cl.t, rank: rho, cs: cl.cs }
+  }
+  const lo = w.lambda + 0.15 * o.hierarchy * (1 - rho)
+  return { u: fieldAt(w, x, y, yc), lo, hi: lo + 0.12, gate: S(0.02, 0.35, cl.c), g: cl.g, t: cl.t, rank: rho, cs: cl.cs }
+}
+
+// 3.10: the landform each archipelago takes, and how a point reads it.
+function formsOf(w, o) {
+  const neutral = () => ({ ...NEUTRAL })
+  if (!o.landforms) return { at: () => NEUTRAL }
+  const of = key => ({ ...NEUTRAL, ...(byKey(key)?.form ?? {}) })
+  if (w.mode === 'noise') { const f = of(o.palette); return { at: () => f } }
+  return { at: null, of, neutral, pending: true }
+}
+
+// Once the archipelagos have their palettes, each point's landform.
+export function settleForms(w, palettesOf) {
+  const o = w.o
+  if (!w.forms.pending) return
+  const groupForm = palettesOf.map(k => w.forms.of(k))
+  const formOf = g => groupForm[g] ?? groupForm[0] ?? { ...NEUTRAL }
+  if (w.chained) {
+    w.forms.at = (x, y, land) => {
+      const cs = land.cs
+      let sw = 0
+      const f = Object.fromEntries(KEYS.map(k => [k, 0]))
+      cs.forEach((c, n) => { const wt = c ** 4; sw += wt; const fn = formOf(n); for (const k of KEYS) f[k] += wt * fn[k] })
+      if (sw === 0) return formOf(land.g)
+      for (const k of KEYS) f[k] /= sw
+      return f
+    }
+    return
+  }
+  // Diffusion: every cell its archipelago's form, box-blurred three times over the torus.
+  const { nx, ny } = w
+  const grids = KEYS.map(() => new Float64Array(nx * ny))
+  for (let c = 0; c < nx * ny; c++) {
+    const x = c % nx, y = Math.floor(c / nx)
+    const g = w.group[c] >= 0 ? w.group[c] : (w.centres.length ? w.seaGroup(x, y) : 0)
+    const f = formOf(g)
+    KEYS.forEach((k, i) => { grids[i][c] = f[k] })
+  }
+  const r = Math.max(2, Math.round(nx / 18))
+  const tmp = new Float64Array(nx * ny)
+  for (const a of grids) for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      let s = 0
+      for (let d = -r; d <= r; d++) s += a[y * nx + wrap(x + d, nx)]
+      tmp[y * nx + x] = s / (2 * r + 1)
+    }
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      let s = 0
+      for (let d = -r; d <= r; d++) s += tmp[wrap(y + d, ny) * nx + x]
+      a[y * nx + x] = s / (2 * r + 1)
     }
   }
-  // Variety: the pattern's place along its dial wanders across the frame, so
-  // islands differ in size and shape (one kind at 0, many at 1).
-  const vary = noise(more, 3, o.repeat)
-  const feed = new Float32Array(n), kill = new Float32Array(n)
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    const [f, k] = feedKill(o.pattern + 0.6 * o.variety * (2 * vary(x / cols * 3, y / rows * 3) - 1))
-    feed[y * cols + x] = f; kill[y * cols + x] = k
-  }
-  let u2 = new Float32Array(n), v2 = new Float32Array(n)
-  const du = 0.2097 / o.scale, dv = 0.105 / o.scale, wrap = o.repeat
-  for (let s = 0; s < o.steps; s++) {
-    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-      const i = y * cols + x
-      const uvv = u[i] * v[i] * v[i]
-      u2[i] = u[i] + du * lap(u, x, y, cols, rows, wrap) - uvv + feed[i] * (1 - u[i])
-      v2[i] = v[i] + dv * lap(v, x, y, cols, rows, wrap) + uvv - (feed[i] + kill[i]) * v[i]
-    }
-    ;[u, u2] = [u2, u]
-    ;[v, v2] = [v2, v]
-  }
-  let max = 0
-  for (const a of v) max = Math.max(max, a)
-  return v.map(a => a / (max || 1))
-}
-
-// Feed and kill at a point along the Pattern dial.
-function feedKill(t) {
-  t = Math.max(0, Math.min(1, t))
-  for (let j = 1; j < PATTERNS.length; j++) {
-    const [t1, f1, k1] = PATTERNS[j], [t0, f0, k0] = PATTERNS[j - 1]
-    if (t <= t1) { const s = (t - t0) / (t1 - t0); return [f0 + s * (f1 - f0), k0 + s * (k1 - k0)] }
-  }
-  return PATTERNS.at(-1).slice(1)
-}
-
-// Value noise on a lattice of the given size, smoothly interpolated; a loop
-// joins its right edge to its left, so a repeated field has no seam.
-function noise(rnd, size, loop) {
-  const g = Array.from({ length: (size + 2) ** 2 }, rnd)
-  return (x, y) => {
-    x = ((x % size) + size) % size; y = ((y % size) + size) % size
-    const x0 = Math.floor(x), y0 = Math.floor(y), fx = fade(x - x0), fy = fade(y - y0)
-    const at = (i, j) => g[j * (size + 2) + (loop ? i % size : i)]
-    const a = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx
-    const b = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx
-    return a * (1 - fy) + b * fy
+  w.forms.at = (x, y) => {
+    const fx = x / w.W * nx, fy = y / w.H * ny
+    const f = {}
+    KEYS.forEach((k, i) => { f[k] = sample(grids[i], nx, ny, fx, fy) })
+    return f
   }
 }
 
-// Fractal noise: three octaves of a lattice, each half the weight of the last.
-function fbm(nz, x, y, f) {
-  let s = 0, w = 0.5
-  for (let k = 0; k < 3; k++) { s += w * nz(x * f, y * f); f *= 2; w /= 2 }
-  return s / 0.875
-}
-
-// Steps from each cell to the nearest cell not of the given kind (two passes, chamfer).
-function distance(mask, cols, rows, kind) {
-  const d = new Float32Array(cols * rows)
-  for (let i = 0; i < d.length; i++) d[i] = mask[i] === kind ? 1e9 : 0
-  const pass = (x, y, dx, dy, w) => {
-    const xx = x + dx, yy = y + dy
-    if (xx < 0 || yy < 0 || xx >= cols || yy >= rows) return
-    const i = y * cols + x, j = yy * cols + xx
-    if (d[j] + w < d[i]) d[i] = d[j] + w
-  }
-  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    pass(x, y, -1, 0, 1); pass(x, y, 0, -1, 1); pass(x, y, -1, -1, 1.4); pass(x, y, 1, -1, 1.4)
-  }
-  for (let y = rows - 1; y >= 0; y--) for (let x = cols - 1; x >= 0; x--) {
-    pass(x, y, 1, 0, 1); pass(x, y, 0, 1, 1); pass(x, y, 1, 1, 1.4); pass(x, y, -1, 1, 1.4)
-  }
-  return d
-}
-
-function quantile(a, q) {
-  const s = Float32Array.from(a).sort()
-  return s[Math.min(s.length - 1, Math.floor(q * s.length))]
-}
-
-const fade = t => t * t * (3 - 2 * t)
-const smooth = (a, b, t) => fade(Math.max(0, Math.min(1, (t - a) / (b - a))))
-
-function lap(a, x, y, cols, rows, wrap) {
-  const c = a[y * cols + x], row = y * cols
-  const l = x > 0 ? a[row + x - 1] : wrap ? a[row + cols - 1] : c
-  const r = x < cols - 1 ? a[row + x + 1] : wrap ? a[row] : c
-  const t = y > 0 ? a[(y - 1) * cols + x] : c, b = y < rows - 1 ? a[(y + 1) * cols + x] : c
-  return l + r + t + b - 4 * c
-}
-
-function sample(h, cols, rows, x, y) {
-  const x0 = Math.max(0, Math.min(cols - 1, Math.floor(x))), y0 = Math.max(0, Math.min(rows - 1, Math.floor(y)))
-  const x1 = Math.min(x0 + 1, cols - 1), y1 = Math.min(y0 + 1, rows - 1)
-  const fx = x - x0, fy = y - y0
-  const a = h[y0 * cols + x0] * (1 - fx) + h[y0 * cols + x1] * fx
-  const b = h[y1 * cols + x0] * (1 - fx) + h[y1 * cols + x1] * fx
-  return a * (1 - fy) + b * fy
+// 3.7: the calm border.
+export function border(w, x, y, yc, up) {
+  const { W, H, o, R, AL } = w
+  const beta = 0.2 * o.edges * Math.min(W - 2 * M, H - 2 * M)
+  if (beta === 0) return 1
+  const v = y - up * clamp((H - M - y) / (H - 2 * M), 0, 1)
+  let e
+  if (!w.repeat) {
+    const hx = (W - 2 * M) / 2, hy = (H - 2 * M) / 2, rho = Math.min(1.6 * beta, hx, hy)
+    const qx = Math.abs(x - W / 2) - hx + rho, qy = Math.abs(v - H / 2) - hy + rho
+    e = -(Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rho)
+  } else e = Math.min(v - M, H - M - v)
+  const wob = (R(AL, x, 1.7, 21, 1.7 * yc + 9) - 0.5) * 1.3 * beta
+  return S(0.1, 1, (e + wob) / beta) * S(0, 0.3 * beta, e)
 }

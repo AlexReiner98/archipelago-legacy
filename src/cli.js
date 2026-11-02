@@ -1,13 +1,15 @@
-// node src/cli.js <seed> <out-folder>: draws the hero frame, paper and dark.
+// node src/cli.js [preset] [out-folder]: bakes a preset's picture as SVG (spec 1.5:
+// the picture only, never the name, so no text is set here).
 import { writeFileSync, mkdirSync } from 'node:fs'
-import { readFileSync } from 'node:fs'
 import { svg } from './svg.js'
-import { font } from './ttf.js'
 import { picture } from './picture.js'
+import { PRESETS } from './presets.js'
 
-const [seed = 'hero', out = 'out', text = 'Archipelago', clear = '0.06'] = process.argv.slice(2)
+const [name = 'Hero', out = 'out'] = process.argv.slice(2)
 mkdirSync(out, { recursive: true })
 const t = Date.now()
-const { drawn, name } = picture(font(readFileSync('C:/Windows/Fonts/georgia.ttf')), { seed, text, clear: +clear })
-for (const scheme of ['dark', 'paper']) writeFileSync(`${out}/${seed}-${scheme}.svg`, svg(drawn, scheme, name))
-console.log(`${drawn.marks.length} ridges, ${drawn.swell.length} swell lines, ${Date.now() - t} ms`)
+const o = PRESETS[name]
+const made = picture(o)
+const file = `${out}/${name.toLowerCase().replace(/ /g, '-')}.svg`
+writeFileSync(file, svg(made, o))
+console.log(`${file}: ${made.list.length} shapes, ${Date.now() - t} ms`)

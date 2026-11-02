@@ -1,29 +1,24 @@
-// The style's drawing: the panel of dials at the left, the picture fitted and
-// centred to its right. Moving a dial redraws the panel at once and the picture
-// once the hand rests; the name is a text field the page lays over the canvas.
-import { face } from './face.js'
-import { GLYPHS } from './glyphs.js'
+// The style's drawing: the panel at the left, the picture beside it at
+// k = min(room / W, room / H, 1) (spec 1.4), never larger than 1:1. With Emblem
+// ticked, a row of icons at 16 to 128 px sits under it (9). Moving a dial redraws
+// the panel at once and the picture once the hand rests.
 import { picture } from './picture.js'
-import { paint, SCHEMES } from './paint.js'
+import { paint, icon } from './paint.js'
+import { text } from './text.js'
 import { panel, defaults, valueAt, typed, press } from './dials.js'
-import { WATER } from './palette.js'
+
+const ICONS = [16, 24, 32, 48, 64, 128]
 
 export default function draw({ canvas, theme, size, on, field, cursor }) {
   const ctx = canvas.getContext('2d')
-  const glyphs = face(GLYPHS)
-  // The ground follows the page's theme (The ridges kit), until Background is moved.
-  const themed = () => (theme?.dark === false ? 'Paper' : 'Neutral dark')
-  const values = { ...defaults(), ground: themed() }
-  const scheme = theme?.dark === false ? 'paper' : 'dark'
-  const ground = SCHEMES[scheme].ground
+  const values = defaults()
   const colours = {
-    panel: theme?.inner ?? ground, line: theme?.line ?? '#3a3a36', text: theme?.text ?? '#e7e4e0',
-    muted: theme?.muted ?? '#9a978f',
-    // The page's sea is its ground (#161614 on dark), so the accent is the drawing's own water.
-    accent: WATER[0],
+    panel: theme?.inner ?? '#1d1d1b', line: theme?.line ?? '#3a3a36', text: theme?.text ?? '#e7e4e0',
+    muted: theme?.muted ?? '#9a978f', accent: theme?.sea ?? '#3198e8',
   }
+  const around = theme?.dark === false ? '#f6f5f2' : '#161614'
   const dials = panel(values, colours)
-  let made = picture(glyphs, values)
+  let made = picture(values, text)
   let drag = null, pending = 0, shownFields = new Set()
 
   function render() {
@@ -31,12 +26,20 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     if (canvas.width !== Math.round(width * dpr)) canvas.width = Math.round(width * dpr)
     if (canvas.height !== Math.round(height * dpr)) canvas.height = Math.round(height * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.fillStyle = ground
+    ctx.fillStyle = around
     ctx.fillRect(0, 0, width, height)
-    const room = width - dials.width
-    const { w, h } = made.drawn.frame
-    const scale = Math.min(room / w, height / h) * 0.92
-    paint(ctx, made, scheme, { x: dials.width + (room - w * scale) / 2, y: (height - h * scale) / 2, scale })
+    const roomW = width - dials.width - 40, roomH = height - 40 - (values.emblem ? 300 : 0)
+    const k = Math.max(0.01, Math.min(roomW / made.W, roomH / made.H, 1))
+    const x = dials.width + 20 + (roomW - made.W * k) / 2, y = 20 + (roomH - made.H * k) / 2
+    paint(ctx, made, values, { x, y, k, dpr })
+    if (values.emblem) {
+      let ix = dials.width + 20
+      for (const px of ICONS) {
+        const c = icon(made, values, Math.round(px * dpr))
+        ctx.drawImage(c, ix, height - 300 + 20 + (128 - px), px, px)
+        ix += px + 16
+      }
+    }
     dials.paint(ctx, height)
     lay()
   }
@@ -55,7 +58,7 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
 
   function remake(soon) {
     clearTimeout(pending)
-    pending = setTimeout(() => { made = picture(glyphs, values); render() }, soon ? 120 : 0)
+    pending = setTimeout(() => { made = picture(values, text); render() }, soon ? 150 : 0)
   }
 
   function set(hit, x) {
@@ -68,10 +71,8 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     const h = dials.hit(e.x, e.y)
     if (!h) return
     if (h.section) { dials.toggle(h.section); render() }
-    else if (h.act) { h.act(values); render(); if (h.remake) remake() }
-    else if (press(h, values)) { if (h.dial.presets) values.ground = themed(); render(); remake() }
-    else if (h.dial.kind === 'button') { values.seed = Math.random().toString(36).slice(2, 8); remake() }
     else if (h.track) { drag = h; set(h, e.x) }
+    else { const again = press(h, values); render(); if (again) remake() }
   })
   on?.('pointermove', e => {
     if (drag) return set(drag, e.x)
@@ -81,7 +82,8 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
   on?.('wheel', e => { if (e.x < dials.width && dials.scrollBy(e.deltaY)) render() })
   on?.('field', ({ key, value, done }) => {
     if (!typed(values, key, value)) return
-    if (done) remake(); else remake(true)
+    render()
+    remake(!done)
   })
   on?.('resize', render)
   render()

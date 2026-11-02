@@ -1,48 +1,51 @@
-// Write marks as SVG, shaped as the published pictures are: a ground, then
-// a group at a quarter scale holding swell lines and ridges.
-import { GRID } from './ridges.js'
-
-export const GROUNDS = {
-  dark: { ground: '#161614', swell: '#e7e4e04d', name: '#e7e4e0' },
-  paper: { ground: '#f6f5f2', swell: '#0b0a0a2e', name: '#0b0a0a' },
+// The SVG bake (spec 1.5): the picture at 1:1, never the name; each path
+// simplified by Douglas–Peucker at 0.05 and written in relative steps of 0.1.
+function simplify(pts, tol = 0.05) {
+  if (pts.length < 3) return pts
+  const keep = new Uint8Array(pts.length)
+  keep[0] = keep[pts.length - 1] = 1
+  const stack = [[0, pts.length - 1]]
+  while (stack.length) {
+    const [a, b] = stack.pop()
+    const [ax, ay] = pts[a], [bx, by] = pts[b]
+    const len = Math.hypot(bx - ax, by - ay)
+    let far = 0, at = -1
+    for (let i = a + 1; i < b; i++) {
+      const [px, py] = pts[i]
+      const d = len ? Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / len : Math.hypot(px - ax, py - ay)
+      if (d > far) { far = d; at = i }
+    }
+    if (far > tol) { keep[at] = 1; stack.push([a, at], [at, b]) }
+  }
+  return pts.filter((_, i) => keep[i])
 }
 
-export function svg(drawn, scheme = 'dark', name = null, weight = 1.6) {
-  const { marks, swell, clouds = [] } = drawn
-  const g = GROUNDS[scheme]
-  const w = drawn.frame?.w ?? GRID.width / 4, h = drawn.frame?.h ?? GRID.height / 4
-  const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${g.ground}"/>`,
-    '<g transform="scale(0.25)" stroke="#0b0a0a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">']
-  // Swell and ridges interleave by row, so each row's land covers the swell behind it.
-  const rows = new Map()
-  for (const s of swell) rows.set(s.y + 0.5, [`<path d="M${s.x0} ${s.y}l${s.x1 - s.x0} 0" fill="none" stroke="${g.swell}"/>`])
-  for (const m of [...marks, ...clouds]) {
-    const [x0] = m.top[0]
-    let d = `M${x0} ${m.y}l`
-    let [px, py] = [x0, m.y]
-    const steps = []
-    for (const [x, y] of m.top) { if (x !== px || y !== py) steps.push(`${x - px} ${y - py}`); [px, py] = [x, y] }
-    steps.push(`0 ${m.y - py}`)
-    d += steps.join(' ') + 'z'
-    // A cloud is drawn just after the row it floats over.
-    const key = m.depth != null ? m.depth + 0.75 : m.y
-    const look = m.shade ? ` fill-opacity="${+m.opacity.toFixed(2)}" stroke="none"`
-      : m.cloud ? ` fill-opacity="${+m.opacity.toFixed(2)}"${m.opacity < 1 ? ` stroke-opacity="${+m.opacity.toFixed(2)}"` : ''} stroke-width="1.44"`
-      : m.water ? ' stroke-width="1.2"' : ''
-    if (!rows.has(key)) rows.set(key, [])
-    rows.get(key).push(`<path d="${d}" fill="${m.fill}"${look}/>`)
+const r = v => +v.toFixed(1)
+function d(pts, close) {
+  const p = simplify(pts)
+  let x = r(p[0][0]), y = r(p[0][1]), out = `M${x} ${y}`
+  for (let i = 1; i < p.length; i++) {
+    const nx = r(p[i][0]), ny = r(p[i][1])
+    out += `l${r(nx - x)} ${r(ny - y)}`
+    x = nx; y = ny
   }
-  for (const y of [...rows.keys()].sort((a, b) => a - b)) out.push(...rows.get(y))
-  out.push('</g>')
-  // The name: its letters filled with scan lines on the rows' pitch.
-  if (name) {
-    const lines = []
-    for (let y = Math.floor(name.box.y0 / (GRID.pitch / 4)) * GRID.pitch / 4; y <= name.box.y1 + 1; y += GRID.pitch / 4) {
-      lines.push(`M${(name.box.x0 - 4).toFixed(1)} ${y.toFixed(2)}H${(name.box.x1 + 4).toFixed(1)}`)
-    }
-    out.push(`<clipPath id="name"><path d="${name.d}"/></clipPath>`,
-      `<path d="${lines.join('')}" stroke="${g.name}" stroke-width="${weight}" clip-path="url(#name)"/>`)
+  return out + (close ? 'z' : '')
+}
+
+export function svg(made, o) {
+  const { W, H, base } = made
+  const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`,
+    `<rect width="${W}" height="${H}" fill="${made.ground}"/>`,
+    `<g stroke-linejoin="round" stroke-linecap="round">`]
+  const line = o.line
+  const ink = line > 0 ? ` stroke="${base.ink}"` : ' stroke="none"'
+  for (const s of made.list) {
+    if (s.kind === 'line') {
+      if (o.swell) out.push(`<path d="${d(s.pts)}" fill="none" stroke="${made.light ? base.ink + '2e' : base.paper + '4d'}" stroke-width="${Math.max(0.6, 0.8 * line)}"/>`)
+    } else if (s.kind === 'shadow') out.push(`<path d="${d(s.pts, true)}" fill="#000" fill-opacity="${Math.round(0.35 * s.shadow * 1000) / 1000}"/>`)
+    else if (s.kind === 'cloud') out.push(`<path d="${d(s.pts, true)}" fill="${base.paper}" fill-opacity="${o.opacity}"${ink} stroke-width="${0.6 * line}"/>`)
+    else out.push(`<path d="${d(s.pts, true)}" fill="${s.fill}"${ink} stroke-width="${s.kind === 'shallow' ? 0.5 * line : line}"/>`)
   }
-  out.push('</svg>')
-  return out.join('')
+  out.push('</g></svg>')
+  return out.join('\n')
 }
