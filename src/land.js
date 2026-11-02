@@ -30,16 +30,19 @@ export function land(opts = {}) {
     centres.push({ x: 0.08 + 0.84 * rnd(), y: 0.12 + 0.76 * rnd(), r: 0.17 * (1 + o.variety * (2 * rnd() - 1)) })
   }
   const warp = noise(rnd, 5)
+  const relief = noise(rnd, 23)
   const reach = new Float32Array(n)
+  const place = new Uint8Array(n)
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     const fx = x / (cols - 1), fy = y / (rows - 1)
     const wx = fx + 0.08 * o.warp * (warp(fx * 3, fy * 3) - 0.5)
     const wy = fy + 0.08 * o.warp * (warp(fx * 3 + 7, fy * 3 + 3) - 0.5)
     let m = 0
-    for (const c of centres) {
+    centres.forEach((c, k) => {
       const dx = (wx - c.x) * 1.9, dy = wy - c.y
-      m = Math.max(m, Math.exp(-(dx * dx + dy * dy) / (2 * c.r * c.r)))
-    }
+      const b = Math.exp(-(dx * dx + dy * dy) / (2 * c.r * c.r))
+      if (b > m) { m = b; place[y * cols + x] = k }
+    })
     const c = o.clearing
     const t = ((fx - c.x) / c.rx) ** 2 + ((fy - c.y) / c.ry) ** 2
     m *= smooth(0.7, 1.3, t)
@@ -58,12 +61,16 @@ export function land(opts = {}) {
   // inland, roughened by the pattern so ridges carry peaks.
   const h = new Float32Array(n)
   for (let i = 0; i < n; i++) {
+    // Ridged noise: peaks along creases, so each row's skyline has its own summits.
+    const fx = (i % cols) / (cols - 1), fy = Math.floor(i / cols) / (rows - 1)
+    const crest = 1 - Math.abs(2 * relief(fx * 23 * 1.9, fy * 23) - 1)
     h[i] = isLand[i]
-      ? Math.min(1, inland[i] * o.slope) * (0.25 + 0.75 * pattern[i])
+      ? Math.min(1, inland[i] * o.slope) * (0.15 + 0.85 * pattern[i] ** 1.5) * (0.35 + 0.65 * crest ** 2)
       : -Math.min(1, offshore[i] / 8)
   }
   return {
-    cols, rows, h, reach,
+    cols, rows, h, reach, places: centres.length,
+    place: (fx, fy) => place[Math.round(fy * (rows - 1)) * cols + Math.round(fx * (cols - 1))],
     at: (fx, fy) => sample(h, cols, rows, fx * (cols - 1), fy * (rows - 1)),
     sea: (fx, fy) => sample(reach, cols, rows, fx * (cols - 1), fy * (rows - 1)),
   }
