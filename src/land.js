@@ -12,13 +12,14 @@ export function land(opts = {}) {
   const o = {
     seed: 1, cols: 240, rows: 126, steps: 3000, pattern: 'worms', scale: 1,
     archipelagos: 7, variety: 0.25, warp: 0.5, land: 0.3, edges: 0.35,
-    clearing: null, slope: 0.18, ...opts,
+    clearing: null, slope: 0.18, grain: 2.1,
+    ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined)),
   }
   const rnd = random(o.seed)
   const { cols, rows } = o
   const n = cols * rows
   // The pattern is grown on a coarser grid, so its worms are broad as islands.
-  const coarse = { ...o, cols: Math.round(cols / 2.1), rows: Math.round(rows / 2.1) }
+  const coarse = { ...o, cols: Math.round(cols / o.grain), rows: Math.round(rows / o.grain) }
   const grown = diffuse(coarse, rnd)
   const pattern = new Float32Array(n)
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {

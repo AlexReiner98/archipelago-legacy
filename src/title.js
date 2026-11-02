@@ -1,6 +1,7 @@
 // The name set in the land: Georgia outlines, capitals spaced a third of the
 // size (The ridges kit), placed in the frame; its box is what the land clears.
 export function title(face, text, { width = 1200, height = 630, size = 86, track = 0.26, capitals = true, position = 'centre' } = {}) {
+  size = +size; track = +track
   const words = capitals ? text.toUpperCase() : text
   const probe = face.line(words, { size, track })
   const cap = size * 0.69

@@ -1,9 +1,32 @@
-<!doctype html><meta charset="utf-8"><body style="margin:0;background:#333">
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#333;position:relative">
 <canvas id="c" style="width:1200px;height:700px;display:block"></canvas>
 <script>
-// Draws dist/ridges.js as the app would: in a module worker, on an OffscreenCanvas.
-const off = document.getElementById('c').transferControlToOffscreen()
+// Draws dist/ridges.js as the app would: in a module worker, on an OffscreenCanvas,
+// with pointer events sent in and text fields laid over the canvas when asked.
+const el = document.getElementById('c')
+const off = el.transferControlToOffscreen()
 const w = new Worker('worker.js', { type: 'module' })
 w.postMessage({ canvas: off, dark: !location.hash.includes('paper') }, [off])
-w.onmessage = e => { document.title = e.data }
+const fields = {}
+w.onmessage = ({ data }) => {
+  if (data.title) document.title = data.title
+  if (data.cursor) el.style.cursor = data.cursor
+  if (data.field) {
+    const { key, spec } = data.field
+    if (!spec) { fields[key]?.remove(); delete fields[key]; return }
+    let f = fields[key]
+    if (!f) {
+      f = fields[key] = Object.assign(document.createElement('input'), { title: spec.title })
+      f.style.cssText = 'position:absolute;box-sizing:border-box;font:13px system-ui;background:#1d1d1b;color:#e7e4e0;border:1px solid #3a3a36;padding:2px 6px'
+      f.oninput = () => w.postMessage({ event: 'field', e: { key, value: f.value, done: false } })
+      f.onchange = () => w.postMessage({ event: 'field', e: { key, value: f.value, done: true } })
+      document.body.append(f)
+      f.value = spec.value
+    }
+    Object.assign(f.style, { left: spec.x + 'px', top: spec.y + 'px', width: spec.width + 'px', height: spec.height + 'px' })
+  }
+}
+for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointerleave']) {
+  el.addEventListener(t, e => { const r = el.getBoundingClientRect(); w.postMessage({ event: t, e: { x: e.clientX - r.left, y: e.clientY - r.top, buttons: e.buttons } }) })
+}
 </script>

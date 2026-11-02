@@ -4,8 +4,9 @@
 // shore, shallows are low ridges in the water's colours.
 export const GRID = { width: 4800, height: 2520, step: 8, pitch: 64 / 3 }
 
-export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.75, reach = 0.3, palette }) {
-  const { width, height, step, pitch } = GRID
+export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.75, reach = 0.3, rows = GRID.height / GRID.pitch, palette }) {
+  const { width, height, step } = GRID
+  const pitch = height / rows
   const cols = Math.floor(width / step)
   const marks = [], swell = []
   let row = 0
@@ -47,7 +48,7 @@ export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.7
       }
     }
   }
-  return { marks, swell }
+  return { marks, swell, pitch }
 }
 
 function runs(hs, at) {

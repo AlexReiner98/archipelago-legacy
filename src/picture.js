@@ -1,11 +1,15 @@
 // One picture: the name set first, the land cleared round it, then cut into rows.
+// Every dial is an option here, under the name the panel gives it.
 import { land } from './land.js'
 import { ridges } from './ridges.js'
 import { title } from './title.js'
 import { PALETTE } from './palette.js'
 
-export function picture(face, { seed = 'hero', text = 'Archipelago', clear = 0.06 } = {}) {
-  const name = text ? title(face, text) : null
+export function picture(face, o = {}) {
+  const { seed = 'hero', text = 'Archipelago', clear = 0.06 } = o
+  const name = text ? title(face, text, { size: o.size, track: o.track }) : null
   const box = name && { x0: name.box.x0 / 1200, x1: name.box.x1 / 1200, y0: name.box.y0 / 630, y1: name.box.y1 / 630, margin: clear }
-  return { drawn: ridges(land({ seed, clearing: box }), { palette: PALETTE }), name }
+  const field = land({ seed, clearing: box, land: o.land, archipelagos: o.archipelagos, warp: o.warp, edges: o.edges, grain: o.grain })
+  const drawn = ridges(field, { palette: PALETTE, lift: o.lift, slope: o.slope, band: o.band, shallows: o.shallows, rows: o.rows })
+  return { drawn, name, weight: o.weight ?? 1.6 }
 }

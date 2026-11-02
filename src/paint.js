@@ -7,7 +7,7 @@ export const SCHEMES = {
   paper: { ground: '#f6f5f2', swell: 'rgba(11,10,10,0.18)', name: '#0b0a0a' },
 }
 
-export function paint(ctx, { drawn, name }, scheme, { x = 0, y = 0, scale = 1 } = {}) {
+export function paint(ctx, { drawn, name, weight = 1.6 }, scheme, { x = 0, y = 0, scale = 1 } = {}) {
   const g = SCHEMES[scheme]
   const w = GRID.width / 4, h = GRID.height / 4
   ctx.save()
@@ -51,9 +51,9 @@ export function paint(ctx, { drawn, name }, scheme, { x = 0, y = 0, scale = 1 } 
     ctx.save()
     ctx.clip(new Path2D(name.d))
     ctx.strokeStyle = g.name
-    ctx.lineWidth = 1.6
+    ctx.lineWidth = weight
     ctx.beginPath()
-    const pitch = GRID.pitch / 4
+    const pitch = (drawn.pitch ?? GRID.pitch) / 4
     for (let ly = Math.floor(name.box.y0 / pitch) * pitch; ly <= name.box.y1 + 1; ly += pitch) {
       ctx.moveTo(name.box.x0 - 4, ly)
       ctx.lineTo(name.box.x1 + 4, ly)
