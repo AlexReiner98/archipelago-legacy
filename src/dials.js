@@ -28,7 +28,7 @@ export const DIALS = [
   ] },
   { section: 'Frame', open: true, items: [
     { key: 'frame', label: 'Size', kind: 'select', value: 'share', options: [
-      ['share', 'Share image, 1200 × 630'], ['page', 'Page, 800 × 1000'], ['hero', 'Hero, 1600 × 800'], ['wide', 'Wide hero, 2400 × 900']] },
+      ['share', 'Share image, 1200 Ã— 630'], ['page', 'Page, 800 Ã— 1000'], ['hero', 'Hero, 1600 Ã— 800'], ['wide', 'Wide hero, 2400 Ã— 900']] },
     { key: 'text', label: 'Name', kind: 'text', value: 'Archipelago' },
     { key: 'size', label: 'Name size', min: 40, max: 160, step: 1, value: 86, ends: 'small Â· large' },
     { key: 'clear', label: 'Clearing', min: 0, max: 0.15, value: 0.06, ends: 'none Â· wide' },

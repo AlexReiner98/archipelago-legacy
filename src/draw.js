@@ -11,7 +11,9 @@ import { WATER } from './palette.js'
 export default function draw({ canvas, theme, size, on, field, cursor }) {
   const ctx = canvas.getContext('2d')
   const glyphs = face(GLYPHS)
-  const values = defaults()
+  // The ground follows the page's theme (The ridges kit), until Background is moved.
+  const themed = () => (theme?.dark === false ? 'Paper' : 'Neutral dark')
+  const values = { ...defaults(), ground: themed() }
   const scheme = theme?.dark === false ? 'paper' : 'dark'
   const ground = SCHEMES[scheme].ground
   const colours = {
@@ -67,7 +69,7 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     if (!h) return
     if (h.section) { dials.toggle(h.section); render() }
     else if (h.act) { h.act(values); render(); if (h.remake) remake() }
-    else if (press(h, values)) { render(); remake() }
+    else if (press(h, values)) { if (h.dial.presets) values.ground = themed(); render(); remake() }
     else if (h.dial.kind === 'button') { values.seed = Math.random().toString(36).slice(2, 8); remake() }
     else if (h.track) { drag = h; set(h, e.x) }
   })

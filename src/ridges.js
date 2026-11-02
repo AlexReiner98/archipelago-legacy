@@ -6,10 +6,10 @@ export const GRID = { width: 4800, height: 2520, step: 8, pitch: 64 / 3 }
 
 // The frames the panel's Size offers, in the picture's pixels; drawn at four times that.
 export const FRAMES = {
-  share: { label: 'Share image, 1200 × 630', w: 1200, h: 630 },
-  page: { label: 'Page, 800 × 1000', w: 800, h: 1000 },
-  hero: { label: 'Hero, 1600 × 800', w: 1600, h: 800 },
-  wide: { label: 'Wide hero, 2400 × 900', w: 2400, h: 900 },
+  share: { label: 'Share image, 1200 Ã— 630', w: 1200, h: 630 },
+  page: { label: 'Page, 800 Ã— 1000', w: 800, h: 1000 },
+  hero: { label: 'Hero, 1600 Ã— 800', w: 1600, h: 800 },
+  wide: { label: 'Wide hero, 2400 Ã— 900', w: 2400, h: 900 },
 }
 
 export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.75, reach = 0.3, rows = GRID.height / GRID.pitch, frame = FRAMES.share, palette }) {
