@@ -7,7 +7,7 @@ export const DIALS = [
   // Palette: a palette's swatches are the picture's colours unless As in the
   // photos is on, so they are shown only while it is off.
   { section: 'Palette', items: [
-    { key: 'palette', label: 'Palette', kind: 'select', value: 'Haida Gwaii' },
+    { key: 'palette', label: 'Palette', kind: 'palette', value: 'Haida Gwaii' },
     { key: 'swatches', label: 'Swatches', kind: 'swatches', value: null, when: v => !v.photos },
     { key: 'ground', label: 'Background', kind: 'choice', options: ['Neutral dark', 'Paper', 'From palette'], value: 'Neutral dark' },
     { key: 'richness', label: 'Richness', min: 0, max: 3, value: 1, shown: v => '×' + v.toFixed(2) },
@@ -141,8 +141,8 @@ const round = v => (Math.abs(v) >= 10 ? Math.round(v) : +v.toFixed(2))
 // The palette's own controls. Each hit carries what a click does to the values
 // (act) and whether the picture must be made again (remake).
 const PICKS = {
-  // A select drawn as a row you click through: left third back, the rest on.
-  select(ctx, d, values, c, y, width, hits) {
+  // The palettes as a row you click through: left third back, the rest on.
+  palette(ctx, d, values, c, y, width, hits) {
     const x0 = ROW.pad, x1 = width - ROW.pad
     const at = Math.max(0, PALETTES.findIndex(p => p.name === values[d.key]))
     label(ctx, d.label, PALETTES[at].group, c, x0, x1, y)
