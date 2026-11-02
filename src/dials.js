@@ -3,7 +3,20 @@ import { PALETTES } from './palette.js'
 // The dials, as data: the sections and controls of the panel, each named as the
 // real Ridges' panel names it, with its range and the words at its two ends.
 // Only controls that change the picture are here (Alex, 2 Nov: leave the rest out).
+// The presets, as the kit names the pieces (The ridges kit, e_nqyqgrsb): each a
+// set of dial values over the defaults. Share is the defaults themselves.
+export const PRESETS = {
+  share: {},
+  hero: { frame: 'hero', seed: 'hero-1600' },
+  masthead: { frame: 'wide', seed: 'masthead', size: 70 },
+  emblem: { frame: 'page', text: '', seedLetter: true, letter: 'A', letterSize: 0.9, letterStrength: 0.85, palette: 'Arctic Archipelago' },
+}
+
 export const DIALS = [
+  { section: 'Presets', open: true, items: [
+    { key: 'preset', label: 'Preset', kind: 'select', value: 'share', presets: PRESETS,
+      options: [['share', 'Share'], ['hero', 'Hero'], ['masthead', 'Masthead'], ['emblem', 'Emblem']] },
+  ] },
   // Palette: a palette's swatches are the picture's colours unless As in the
   // photos is on, so they are shown only while it is off.
   { section: 'Palette', items: [
@@ -14,6 +27,8 @@ export const DIALS = [
     { key: 'photos', label: 'As in the photos', kind: 'check', value: true },
   ] },
   { section: 'Frame', open: true, items: [
+    { key: 'frame', label: 'Size', kind: 'select', value: 'share', options: [
+      ['share', 'Share image, 1200 × 630'], ['page', 'Page, 800 × 1000'], ['hero', 'Hero, 1600 × 800'], ['wide', 'Wide hero, 2400 × 900']] },
     { key: 'text', label: 'Name', kind: 'text', value: 'Archipelago' },
     { key: 'size', label: 'Name size', min: 40, max: 160, step: 1, value: 86, ends: 'small Â· large' },
     { key: 'clear', label: 'Clearing', min: 0, max: 0.15, value: 0.06, ends: 'none Â· wide' },
@@ -190,6 +205,8 @@ export function press(hit, values) {
   else if (d?.kind === 'select') {
     const i = d.options.findIndex(([v]) => v === values[d.key])
     values[d.key] = d.options[(i + 1) % d.options.length][0]
+    // A preset sets every dial: the defaults, then its own values.
+    if (d.presets) Object.assign(values, defaults(), d.presets[values[d.key]], { [d.key]: values[d.key] })
   } else return false
   return true
 }

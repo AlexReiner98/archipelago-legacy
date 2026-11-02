@@ -7,9 +7,10 @@ export const GROUNDS = {
   paper: { ground: '#f6f5f2', swell: '#0b0a0a2e', name: '#0b0a0a' },
 }
 
-export function svg({ marks, swell, clouds = [] }, scheme = 'dark', name = null, weight = 1.6) {
+export function svg(drawn, scheme = 'dark', name = null, weight = 1.6) {
+  const { marks, swell, clouds = [] } = drawn
   const g = GROUNDS[scheme]
-  const w = GRID.width / 4, h = GRID.height / 4
+  const w = drawn.frame?.w ?? GRID.width / 4, h = drawn.frame?.h ?? GRID.height / 4
   const out = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${g.ground}"/>`,
     '<g transform="scale(0.25)" stroke="#0b0a0a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">']
   // Swell and ridges interleave by row, so each row's land covers the swell behind it.

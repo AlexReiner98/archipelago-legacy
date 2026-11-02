@@ -9,7 +9,7 @@ export const SCHEMES = {
 
 export function paint(ctx, { drawn, name, weight = 1.6, ground }, scheme, { x = 0, y = 0, scale = 1 } = {}) {
   const g = ground ?? SCHEMES[scheme]
-  const w = GRID.width / 4, h = GRID.height / 4
+  const w = drawn.frame?.w ?? GRID.width / 4, h = drawn.frame?.h ?? GRID.height / 4
   ctx.save()
   ctx.translate(x, y)
   ctx.scale(scale, scale)

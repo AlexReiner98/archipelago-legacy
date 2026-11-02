@@ -20,7 +20,8 @@ export function clouds(drawn, o = {}) {
   // Below about a third, no cloud forms at all (as the real view, at its preset).
   const cover = Math.max(0, (clouds - 0.35) / 0.65)
   if (!cover) return []
-  const { width, height, step } = GRID
+  const { step } = GRID
+  const width = (drawn.frame?.w ?? 1200) * 4, height = (drawn.frame?.h ?? 630) * 4
   const cols = Math.floor(width / step)
   const pitch = drawn.pitch ?? GRID.pitch
   const alt = Math.round(lift * CLOUD.height)

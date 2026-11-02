@@ -4,9 +4,19 @@
 // shore, shallows are low ridges in the water's colours.
 export const GRID = { width: 4800, height: 2520, step: 8, pitch: 64 / 3 }
 
-export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.75, reach = 0.3, rows = GRID.height / GRID.pitch, palette }) {
-  const { width, height, step } = GRID
-  const pitch = height / rows
+// The frames the panel's Size offers, in the picture's pixels; drawn at four times that.
+export const FRAMES = {
+  share: { label: 'Share image, 1200 × 630', w: 1200, h: 630 },
+  page: { label: 'Page, 800 × 1000', w: 800, h: 1000 },
+  hero: { label: 'Hero, 1600 × 800', w: 1600, h: 800 },
+  wide: { label: 'Wide hero, 2400 × 900', w: 2400, h: 900 },
+}
+
+export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.75, reach = 0.3, rows = GRID.height / GRID.pitch, frame = FRAMES.share, palette }) {
+  const { step } = GRID
+  const width = frame.w * 4, height = frame.h * 4
+  // Rows count down a Share frame's height; a taller frame has more of them, as dense.
+  const pitch = GRID.height / rows
   const cols = Math.floor(width / step)
   const marks = [], swell = []
   let row = 0
@@ -50,7 +60,7 @@ export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.7
       }
     }
   }
-  return { marks, swell, pitch }
+  return { marks, swell, pitch, frame }
 }
 
 function runs(hs, at) {

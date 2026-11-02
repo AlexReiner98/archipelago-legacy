@@ -92,7 +92,7 @@ export function land(opts = {}) {
   }
   // A letter: the land fills its strokes as the strength goes to clear, and
   // stays out of the rest, where the pattern is drowned to shallows.
-  const seed = o.letter && letterMask(o.letter.d, { cols, rows, soft: 6 * (1 - o.letter.strength) })
+  const seed = o.letter && letterMask(o.letter.d, { cols, rows, width: o.frame?.w, height: o.frame?.h, soft: 6 * (1 - o.letter.strength) })
   const wet = new Float32Array(n)
   for (let i = 0; i < n; i++) wet[i] = reach[i] * (mode === 'chains' ? pattern[i] : 0.5 + 0.5 * pattern[i])
   // Chains are their islands; the other modes keep the Land dial's share of the frame.

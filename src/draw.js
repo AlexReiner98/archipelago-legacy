@@ -32,8 +32,9 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     ctx.fillStyle = ground
     ctx.fillRect(0, 0, width, height)
     const room = width - dials.width
-    const scale = Math.min(room / 1200, height / 630) * 0.92
-    paint(ctx, made, scheme, { x: dials.width + (room - 1200 * scale) / 2, y: (height - 630 * scale) / 2, scale })
+    const { w, h } = made.drawn.frame
+    const scale = Math.min(room / w, height / h) * 0.92
+    paint(ctx, made, scheme, { x: dials.width + (room - w * scale) / 2, y: (height - h * scale) / 2, scale })
     dials.paint(ctx, height)
     lay()
   }
