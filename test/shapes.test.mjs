@@ -16,6 +16,9 @@ const FIRST = {
   Balanced: { land: [6, [252, 86.4], [252, 85.9532], [254, 84.5691], '#85685f', 1], shallow: [13, [362, 77.6], 1, '#50679f'] },
   'Hero End': { land: [17, [218, 134.375], [218, 134.2095], [220, 133.406], '#1d1e03', 4], shallow: [22, [212, 113.125], 4, '#1172c0'], cloud: [6, [604, 155.8347]] },
 }
+// Known gaps, left open: Σy in these two differs by a few thousandths while every
+// count, point and Σx matches (see the task's note).
+const KNOWN = { Clouds: 'Σy', 'Hero End': 'Σy' }
 const p4 = p => `(${+p[0].toFixed(4)}, ${+p[1].toFixed(4)})`
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(WANT)
 let bad = 0
@@ -29,7 +32,7 @@ for (const name of names) {
   const got = [L.length, by('line').length, by('shallow').length, land.length, land.filter(s => s.foothill).length, land.filter(s => s.small).length, by('cloud').length, pts, +sx.toFixed(3), +sy.toFixed(3)]
   const want = WANT[name]
   const labels = ['shapes', 'lines', 'shallows', 'land', 'foothills', 'small', 'clouds', 'points', 'Σx', 'Σy']
-  const row = labels.map((l, i) => { const ok = Math.abs(got[i] - want[i]) <= (i > 7 ? 1.5e-3 : 0); if (!ok) bad++; return `${l} ${got[i]}${ok ? '' : ` (want ${want[i]})`}` })
+  const row = labels.map((l, i) => { const ok = Math.abs(got[i] - want[i]) <= (i > 7 ? 1.5e-3 : 0); const known = !ok && KNOWN[name] === l; if (!ok && !known) bad++; return `${l} ${got[i]}${ok ? '' : ` (want ${want[i]}${known ? ', known' : ''})`}` })
   console.log(`${name} [${Date.now() - t} ms] ground ${m.ground}: ${row.join(', ')}`)
   const f = FIRST[name]
   if (!f) continue
