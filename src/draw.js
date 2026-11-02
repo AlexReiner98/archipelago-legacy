@@ -14,7 +14,9 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
   const values = defaults()
   const colours = {
     panel: theme?.inner ?? '#1d1d1b', line: theme?.line ?? '#3a3a36', text: theme?.text ?? '#e7e4e0',
-    muted: theme?.muted ?? '#9a978f', accent: theme?.sea ?? '#3198e8',
+    muted: theme?.muted ?? '#9a978f',
+    // The page's sea is its ground (#161614 on dark), so the accent is the drawing's own water blue.
+    accent: '#3198e8',
   }
   const around = theme?.dark === false ? '#f6f5f2' : '#161614'
   const dials = panel(values, colours)
