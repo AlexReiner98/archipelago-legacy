@@ -14,7 +14,7 @@ export function svg({ marks, swell }, scheme = 'dark', name = null, weight = 1.6
     '<g transform="scale(0.25)" stroke="#0b0a0a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">']
   // Swell and ridges interleave by row, so each row's land covers the swell behind it.
   const rows = new Map()
-  for (const s of swell) rows.set(s.y, [`<path d="M${s.x0} ${s.y}l${s.x1 - s.x0} 0" fill="none" stroke="${g.swell}"/>`])
+  for (const s of swell) rows.set(s.y + 0.5, [`<path d="M${s.x0} ${s.y}l${s.x1 - s.x0} 0" fill="none" stroke="${g.swell}"/>`])
   for (const m of marks) {
     const [x0] = m.top[0]
     let d = `M${x0} ${m.y}l`

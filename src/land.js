@@ -18,7 +18,7 @@ export function land(opts = {}) {
   const { cols, rows } = o
   const n = cols * rows
   // The pattern is grown on a coarser grid, so its worms are broad as islands.
-  const coarse = { ...o, cols: Math.round(cols / 2.5), rows: Math.round(rows / 2.5) }
+  const coarse = { ...o, cols: Math.round(cols / 2.1), rows: Math.round(rows / 2.1) }
   const grown = diffuse(coarse, rnd)
   const pattern = new Float32Array(n)
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
@@ -39,20 +39,22 @@ export function land(opts = {}) {
     const fx = x / (cols - 1), fy = y / (rows - 1)
     const wx = fx + 0.08 * o.warp * (warp(fx * 3, fy * 3) - 0.5)
     const wy = fy + 0.08 * o.warp * (warp(fx * 3 + 7, fy * 3 + 3) - 0.5)
-    let m = 0
+    // Land may be anywhere in the sea patch; the archipelagos only say whose
+    // colours a stretch of it takes (the nearest place, after the warp).
+    let near = Infinity
     centres.forEach((c, k) => {
-      const dx = (wx - c.x) * 1.9, dy = wy - c.y
-      const b = Math.exp(-(dx * dx + dy * dy) / (2 * c.r * c.r))
-      if (b > m) { m = b; place[y * cols + x] = k }
+      const dx = (wx - c.x) * 1.9, dy = wy - c.y, dd = dx * dx + dy * dy
+      if (dd < near) { near = dd; place[y * cols + x] = k }
     })
+    let m = 1
     // The clearing: a rounded box round the name, its margin the Clearing dial.
     const c = o.clearing
     if (c) {
-      const rx = (c.x1 - c.x0) / 2 + c.margin, ry = (c.y1 - c.y0) / 2 + c.margin * 1.9
+      const rx = (c.x1 - c.x0) / 2 + c.margin * 2.5, ry = (c.y1 - c.y0) / 2 + c.margin * 0.7
       const t = (Math.abs(fx - (c.x0 + c.x1) / 2) / rx) ** 4 + (Math.abs(fy - (c.y0 + c.y1) / 2) / ry) ** 4
       m *= smooth(0.6, 1.4, t)
     }
-    const edge = Math.min(fx, 1 - fx, (fy - 0.06) * 1.9, (0.94 - fy) * 1.9)
+    const edge = Math.min(fx, 1 - fx, (fy - 0.1) * 1.9, (0.92 - fy) * 1.9)
     m *= smooth(0, 0.05 + 0.25 * o.edges, edge)
     reach[y * cols + x] = m
   }

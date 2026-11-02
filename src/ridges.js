@@ -9,12 +9,14 @@ export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.7
   const cols = Math.floor(width / step)
   const marks = [], swell = []
   let row = 0
-  for (let y = pitch * 2; y < height - pitch; y += pitch, row++) {
+  // Baselines sit half a pitch off the grid, and each swell line a quarter pitch
+  // above its row, as the oracle's do.
+  for (let y = pitch * 2.5; y < height - pitch; y += pitch, row++) {
     const base = Math.round(y)
     const hs = [], sea = []
     for (let c = 0; c <= cols; c++) { hs.push(field.at(c / cols, y / height)); sea.push(field.sea(c / cols, y / height)) }
     const wet = runs(sea, reach)
-    if (wet.length) swell.push({ y: base, x0: wet[0][0] * step, x1: wet.at(-1)[1] * step })
+    if (wet.length) swell.push({ y: Math.round(y - pitch / 4), x0: wet[0][0] * step, x1: wet.at(-1)[1] * step })
     for (let k = 0; k < shallows; k++) {
       for (const [a, b] of runs(hs, -1 + (k + 1) / (shallows + 1))) {
         if (b - a < 1) continue

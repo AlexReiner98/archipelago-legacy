@@ -22,7 +22,7 @@ const PALETTE = {
   ],
 }
 
-const [seed = 'hero', out = 'out', text = 'Archipelago', clear = '0.03'] = process.argv.slice(2)
+const [seed = 'hero', out = 'out', text = 'Archipelago', clear = '0.06'] = process.argv.slice(2)
 mkdirSync(out, { recursive: true })
 const t = Date.now()
 const name = text ? title(font(readFileSync('C:/Windows/Fonts/georgia.ttf')), text) : null
