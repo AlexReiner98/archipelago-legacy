@@ -21,14 +21,28 @@ export const DIALS = [
     { key: 'weight', label: 'Line weight', min: 0.6, max: 3.2, value: 1.6, ends: 'thin · thick' },
   ] },
   { section: 'Archipelagos', items: [
-    { key: 'archipelagos', label: 'Archipelagos', min: 1, max: 24, step: 1, value: 7 },
-    { key: 'grain', label: 'Scale', min: 1.2, max: 3.6, value: 2.1, ends: 'fine · broad' },
-    { key: 'warp', label: 'Warp', min: 0, max: 2, value: 0.5, ends: 'calm · wild' },
+    { key: 'mode', label: 'Land', kind: 'select', value: 'diffusion', options: [
+      ['noise', 'Land from noise: one field'], ['chains', 'Land from chains'],
+      ['diffusion', 'Land from diffusion'], ['along', 'Diffusion along chains']] },
+    { key: 'seedLetter', label: 'Seed with a letter', kind: 'check', value: false },
+    { key: 'letter', label: 'Letter', kind: 'text', value: 'A', when: v => v.seedLetter },
+    { key: 'letterSize', label: 'Letter size', min: 0.5, max: 1.1, value: 0.8, ends: 'small · full', when: v => v.seedLetter },
+    { key: 'letterStrength', label: 'Letter strength', min: 0, max: 1, value: 0.65, ends: 'hint · clear', when: v => v.seedLetter },
+    { key: 'pattern', label: 'Pattern', min: 0, max: 1, value: 0.7, ends: 'spots · worms · coral', when: grown },
+    { key: 'grain', label: 'Scale', min: 1.2, max: 3.6, value: 2.1, ends: 'fine · broad', when: grown },
+    { key: 'variety', label: 'Variety', min: 0, max: 1, value: 0.25, ends: 'one · many', when: grown },
+    { key: 'warp', label: 'Warp', min: 0, max: 2, value: 0.5, ends: 'calm · wild', when: grown },
+    { key: 'noise', label: 'Noise', min: 0, max: 1, value: 0.2, ends: 'pure · mixed', when: grown },
+    { key: 'archipelagos', label: 'Archipelagos', min: 1, max: 24, step: 1, value: 7, when: v => v.mode !== 'noise' },
   ] },
   { section: 'Land', items: [
     { key: 'land', label: 'Land', min: 0.08, max: 0.8, value: 0.3, ends: 'sea · land' },
+    { key: 'islands', label: 'Islands', min: 0, max: 1, value: 0, ends: 'few, large · many, small' },
     { key: 'lift', label: 'Height', min: 40, max: 520, value: 260, ends: 'low · tall' },
     { key: 'slope', label: 'Max slope', min: 0.25, max: 5, value: 0.75 },
+    { key: 'slopeVariety', label: 'Slope variety', min: 0, max: 1, value: 0.3, ends: 'steady · varied' },
+    { key: 'peaks', label: 'Peaks', min: 0, max: 1, value: 0, ends: 'bands · summits' },
+    { key: 'rugged', label: 'Rugged', min: 0, max: 1, value: 0.8, ends: 'hills · peaks' },
   ] },
   { section: 'Terraces', items: [
     { key: 'band', label: 'Step', min: 6, max: 60, value: 20, ends: 'fine · coarse' },
@@ -48,11 +62,19 @@ export const DIALS = [
     { key: 'shadow', label: 'Shadow', min: 0, max: 1, value: 0, ends: 'none · dark' },
   ] },
   { section: 'Geography', items: [
+    { key: 'hierarchy', label: 'Hierarchy', min: 0, max: 1, value: 0, ends: 'even · few large', when: v => v.mode === 'chains' },
+    { key: 'age', label: 'Age', min: 0, max: 1, value: 0, ends: 'none · strong', when: v => v.mode === 'chains' },
+    { key: 'relief', label: 'Relief', min: 0, max: 1, value: 1, ends: 'even · varied' },
     { key: 'shallows', label: 'Shallows', min: 0, max: 5, step: 1, value: 3, ends: 'none · many' },
     { key: 'edges', label: 'Edges', min: 0, max: 1, value: 0.35, ends: 'narrow · wide' },
+    { key: 'foothills', label: 'Foothills', min: 0, max: 1, value: 0.5, ends: 'none · many' },
+    { key: 'repeat', label: 'Repeat left to right', kind: 'check', value: false },
     { key: 'seed', label: 'Reseed', kind: 'button', value: 'hero' },
   ] },
 ]
+
+// The dials a grown pattern has: not in "one field" or "from chains".
+function grown(v) { return v.mode === 'diffusion' || v.mode === 'along' }
 
 export function defaults() {
   const out = {}
@@ -60,7 +82,7 @@ export function defaults() {
   return out
 }
 
-const ROW = { head: 30, slider: 44, text: 52, button: 34, top: 48, pad: 16 }
+const ROW = { head: 30, slider: 44, text: 52, button: 34, check: 28, top: 48, pad: 16 }
 
 // The panel: paints itself at the left of the canvas and says what is under a point.
 export function panel(values, colours, width = 248) {
@@ -103,6 +125,29 @@ export function panel(values, colours, width = 248) {
 
 function item(ctx, d, values, c, y, width, hits) {
   const x0 = ROW.pad, x1 = width - ROW.pad
+  if (d.kind === 'select') {
+    // A select: its option in a box, stepping to the next with a click.
+    ctx.strokeStyle = c.line
+    ctx.strokeRect(x0 + 0.5, y + 4.5, x1 - x0 - 1, 24)
+    ctx.fillStyle = c.text
+    ctx.font = '12px system-ui, sans-serif'
+    ctx.fillText(d.options.find(([v]) => v === values[d.key])?.[1] ?? '', x0 + 6, y + 17)
+    ctx.textAlign = 'right'
+    ctx.fillText('▾', x1 - 6, y + 17)
+    ctx.textAlign = 'left'
+    hits.push({ x0, x1, y0: y + 4, y1: y + 28, dial: d })
+    return y + ROW.button
+  }
+  if (d.kind === 'check') {
+    ctx.strokeStyle = c.muted
+    ctx.strokeRect(x0 + 0.5, y + 7.5, 12, 12)
+    if (values[d.key]) { ctx.fillStyle = c.accent; ctx.fillRect(x0 + 3, y + 10, 7, 7) }
+    ctx.fillStyle = c.text
+    ctx.font = '13px system-ui, sans-serif'
+    ctx.fillText(d.label, x0 + 20, y + 14)
+    hits.push({ x0, x1, y0: y + 2, y1: y + ROW.check - 2, dial: d })
+    return y + ROW.check
+  }
   if (d.kind === 'button') {
     ctx.fillStyle = c.text
     ctx.font = '13px system-ui, sans-serif'
@@ -136,6 +181,17 @@ function item(ctx, d, values, c, y, width, hits) {
   ctx.fill()
   hits.push({ x0: x0 - 8, x1: x1 + 8, y0: ty - 12, y1: ty + 12, dial: d, track: [x0, x1] })
   return y + ROW.slider
+}
+
+// A click on a select or a checkbox: steps or flips its value, and says whether it did.
+export function press(hit, values) {
+  const d = hit.dial
+  if (d?.kind === 'check') values[d.key] = !values[d.key]
+  else if (d?.kind === 'select') {
+    const i = d.options.findIndex(([v]) => v === values[d.key])
+    values[d.key] = d.options[(i + 1) % d.options.length][0]
+  } else return false
+  return true
 }
 
 // A value from a point along a slider's track, kept to its step.
