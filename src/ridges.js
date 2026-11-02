@@ -4,7 +4,7 @@
 // shore, shallows are low ridges in the water's colours.
 export const GRID = { width: 4800, height: 2520, step: 8, pitch: 64 / 3 }
 
-export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.75, reach = 0.2, palette }) {
+export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.75, reach = 0.3, palette }) {
   const { width, height, step, pitch } = GRID
   const cols = Math.floor(width / step)
   const marks = [], swell = []
@@ -29,8 +29,11 @@ export function ridges(field, { shallows = 3, band = 20, lift = 260, slope = 0.7
     for (let c = 1; c < sky.length; c++) sky[c] = Math.min(sky[c], sky[c - 1] + slope * step)
     for (let c = sky.length - 2; c >= 0; c--) sky[c] = Math.min(sky[c], sky[c + 1] + slope * step)
     const land = sky.map((s, c) => (hs[c] > 0 ? Math.max(4, s) : 0))
+    // Strata thicken and thin along the row, so their bands wander as the
+    // oracle's do instead of lining up as chevrons.
+    const thick = wobble(row, cols)
     for (let k = 0; ; k++) {
-      const top = land.map(s => s - k * band)
+      const top = land.map((s, c) => s - k * band * thick[c])
       const found = runs(top, k ? 2 : 0)
       if (!found.length) break
       for (const [a, b] of found) {
@@ -59,4 +62,16 @@ function runs(hs, at) {
 // little row by row so the bands do not line up like a flag.
 function stratum(colours, k, row) {
   return colours[(k + ((row * 2654435761) >>> 0) % 2) % colours.length]
+}
+
+// A smooth wander between 0.45 and 1.55 along a row, its own for each row.
+function wobble(row, cols) {
+  const knots = Array.from({ length: Math.ceil(cols / 24) + 2 }, (_, i) => {
+    const h = Math.imul((row + 1) * 374761393 + i * 668265263, 1274126177) >>> 0
+    return 0.45 + 1.1 * (h / 4294967296)
+  })
+  return Array.from({ length: cols + 1 }, (_, c) => {
+    const i = Math.floor(c / 24), f = (c % 24) / 24, t = f * f * (3 - 2 * f)
+    return knots[i] * (1 - t) + knots[i + 1] * t
+  })
 }

@@ -46,13 +46,13 @@ export function land(opts = {}) {
     const c = o.clearing
     const t = ((fx - c.x) / c.rx) ** 2 + ((fy - c.y) / c.ry) ** 2
     m *= smooth(0.7, 1.3, t)
-    const edge = Math.min(fx, 1 - fx, fy * 1.9, (1 - fy) * 1.9)
+    const edge = Math.min(fx, 1 - fx, (fy - 0.06) * 1.9, (0.94 - fy) * 1.9)
     m *= smooth(0, 0.05 + 0.25 * o.edges, edge)
     reach[y * cols + x] = m
   }
   const wet = new Float32Array(n)
   for (let i = 0; i < n; i++) wet[i] = reach[i] * (0.5 + 0.5 * pattern[i])
-  const shore = quantile(wet, 1 - o.land * 0.42)
+  const shore = quantile(wet, 1 - o.land * 0.8)
   const isLand = new Uint8Array(n)
   for (let i = 0; i < n; i++) isLand[i] = wet[i] > shore ? 1 : 0
   const inland = distance(isLand, cols, rows, 1)
@@ -66,7 +66,7 @@ export function land(opts = {}) {
     const crest = 1 - Math.abs(2 * relief(fx * 23 * 1.9, fy * 23) - 1)
     h[i] = isLand[i]
       ? Math.min(1, inland[i] * o.slope) * (0.15 + 0.85 * pattern[i] ** 1.5) * (0.35 + 0.65 * crest ** 2)
-      : -Math.min(1, offshore[i] / 8)
+      : -Math.min(1, offshore[i] / 5)
   }
   return {
     cols, rows, h, reach, places: centres.length,
