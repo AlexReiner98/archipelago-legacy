@@ -14,6 +14,6 @@ export function picture(face, o = {}) {
   const palette = colours({ palette: o.palette, swatches: o.swatches, photos: o.photos, richness: o.richness, ground: o.ground, seed, places: field.places })
   const drawn = ridges(field, { palette, lift: o.lift, slope: o.slope, band: o.band, shallows: o.shallows, rows: o.rows })
   drawn.clouds = clouds(drawn, { seed, lift: o.lift, clouds: o.clouds, cloudSize: o.cloudSize, heart: o.heart, tips: o.tips,
-    peaks: o.peaks, spread: o.spread, wind: o.wind, opacity: o.opacity, shadow: o.shadow })
+    peaks: o.fromPeaks, spread: o.spread, wind: o.wind, opacity: o.opacity, shadow: o.shadow })
   return { drawn, name, weight: o.weight ?? 1.6, ground: palette.ground }
 }
