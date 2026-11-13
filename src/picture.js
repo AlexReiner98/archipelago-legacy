@@ -30,6 +30,8 @@ export function picture(o, text = null) {
     const sets = w.chained ? w.chains.map(c => c.pts) : w.sets ?? []
     groups = assignPalettes(o.palette, candidates, sets)
   }
+  // A palette that is a look, not a place (charts.js), colours every archipelago.
+  if (byKey(o.palette)?.alone) groups = groups.map(() => o.palette)
   settleForms(w, groups)
 
   // The text grids, when a canvas can set them.
@@ -53,7 +55,7 @@ export function picture(o, text = null) {
   // Colours: the base palette, each archipelago's, the ground.
   const rich = key => enrich(paletteOf(o, key), o.richness)
   const base = rich(o.palette)
-  const ground = o.background ?? waters(base).deep
+  const ground = o.background ?? base.ground ?? waters(base).deep
   const light = luma(ground) > 140
   const looks = new Map()
   const look = key => {

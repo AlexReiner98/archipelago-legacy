@@ -1,6 +1,7 @@
 // Colour, as section 6 of the spec: OKLab, water, Richness, the deep and its
 // shallows, the land colour of a shape, and which palette each archipelago takes.
 import { PALETTES } from './palettes.js'
+import './charts.js'
 
 const lin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
 

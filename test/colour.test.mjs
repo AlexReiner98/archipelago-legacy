@@ -8,6 +8,7 @@ let ok = 0, bad = []
 const same = (what, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) ok++; else bad.push(`${what}: got ${got} want ${want}`) }
 for (const p of PALETTES) {
   const c = checks[p.key]
+  if (!c) continue // made by hand in charts.js: the spec has no check for it
   const hexes = s => s.match(/#[0-9a-f]{6}/g)
   const [r0, r1] = c.text.split('At Richness 1')
   const w0 = waters(p), e = enrich(p, 1), w1 = waters(e)

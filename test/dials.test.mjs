@@ -72,5 +72,5 @@ assert.deepStrictEqual(ticks('all'), PLACE_ORDER)
   assert.strictEqual(valueAt({ dial: name, track: [0, 260] }, 13), 0.055)
   assert.strictEqual(valueAt({ dial: name, track: [0, 260] }, 999), 0.3)
 }
-assert.strictEqual(MENU.length, 27)
+assert.strictEqual(MENU.length, 28) // the spec's 27 and Old chart (charts.js)
 console.log('ok: dials', dials.length, 'sliders', sliders.length)
