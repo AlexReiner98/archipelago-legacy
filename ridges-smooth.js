@@ -31,6 +31,7 @@ const DIALS = [
   { key: 'land', label: 'Land', min: 0, max: 1, step: 0.01 },
   { key: 'size', label: 'Island size', min: 0.5, max: 4, step: 0.05 },
   { key: 'chains', label: 'Archipelagos', min: 0, max: 1.5, step: 0.01 },
+  { key: 'strung', label: 'Strung', min: 0, max: 1, step: 0.01 },
   { key: 'rough', label: 'Rough coasts', min: 0, max: 1, step: 0.01 },
   { key: 'edges', label: 'Edges', min: 0, max: 2, step: 0.01 },
   { head: 'Rows' },
@@ -52,7 +53,7 @@ const DIALS = [
   { key: 'sweepSeconds', label: 'Seconds a look', min: 1, max: 8, step: 0.5 },
 ]
 const START = {
-  look: 'oldChart', place: 15, land: 0.36, size: 2.4, chains: 0.6, rough: 0.4, edges: 1.3,
+  look: 'oldChart', place: 15, land: 0.36, size: 2.4, chains: 0.9, strung: 0.7, rough: 0.4, edges: 1.3,
   rows: 80, height: 2.2, bands: 6, shallows: 0.5, lineWeight: 0.7, swell: true,
   name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, sweepSeconds: 3,
 }
@@ -88,7 +89,11 @@ const W = 1200, H = 630, M = 50
 function fieldAt(x, y, d, clear) {
   const s = d.size / 300, p = d.place * 0.37, t = d.time * 0.25
   const detail = fbm(x * s + p, y * s - p * 0.6, t, 4, d.rough)
-  const big = noise(x * s * 0.28 + 31.7 + p * 0.3, y * s * 0.28 + 7.1, t * 0.4 + 5)
+  const blob = noise(x * s * 0.28 + 31.7 + p * 0.3, y * s * 0.28 + 7.1, t * 0.4 + 5)
+  // Strung: the land drawn to the crests of a slow field, so islands line up in chains as archipelagos do
+  // along a ridge under the sea; 0 leaves them clustered. Both are smooth, so the blend is too.
+  const crest = 0.5 - 3 * Math.abs(noise(x * s * 0.22 + 3.3 - p * 0.2, y * s * 0.36 + 51.9, t * 0.3 + 9))
+  const big = blob + (crest - blob) * d.strung
   let f = 0.75 * detail + d.chains * 0.55 * big + (d.land - 0.5) * 0.9
   const e = Math.min(x - M, W - M - x, y - M, H - M - y) / 110
   f -= d.edges * 0.6 * (1 - smooth01(e))
@@ -275,7 +280,7 @@ export default function draw({ canvas, theme, size, on, cursor }) {
   const t0 = Date.now()
 
   // The land is made again only when a dial that shapes it moves: a look or a sweep only repaints it.
-  const SHAPES = ['place', 'land', 'size', 'chains', 'rough', 'edges', 'rows', 'shallows', 'name', 'clearing', 'time']
+  const SHAPES = ['place', 'land', 'size', 'chains', 'strung', 'rough', 'edges', 'rows', 'shallows', 'name', 'clearing', 'time']
   let made = null
   function picture() {
     const key = SHAPES.map(k => d[k]).join('|')
