@@ -67,7 +67,7 @@ export function picture(o, text = null) {
   const keyOf = gi => groups[gi] ?? o.palette
   for (const s of list) {
     if (s.kind === 'shallow') s.fill = look(keyOf(s.group)).water.shallow[s.depth]
-    else if (s.kind === 'land') s.fill = landColour(look(keyOf(s.group)).land, s.fill, { small: s.small, tone: s.tone, photos: o.photos })
+    else if (s.kind === 'land') { s.n ??= s.fill; s.fill = landColour(look(keyOf(s.group)).land, s.n, { small: s.small, tone: s.tone, photos: o.photos }) }
   }
   const made = { W, H, R, g, N, xs, list, ground, light, base, groups, rows, world: w, name: grids.name ?? null }
   swellReach(made, o)

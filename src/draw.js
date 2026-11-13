@@ -6,6 +6,7 @@ import { picture } from './picture.js'
 import { paint, icon } from './paint.js'
 import { text } from './text.js'
 import { panel, defaults, valueAt, typed, press, SAVED, captured } from './dials.js'
+import { sweepLooks, dressed, sweepAt } from './sweep.js'
 import { PRESETS, OPENING } from './presets.js'
 
 const ICONS = [16, 24, 32, 48, 64, 128]
@@ -23,6 +24,46 @@ export default function draw({ canvas, theme, size, on, field, cursor, answer, c
   const dials = panel(values, colours)
   let made = picture(values, text)
   let drag = null, pending = 0, shownFields = new Set(), noteTimer = 0
+  // The sweep: the picture painted once in each look, then a line crossing it with the next behind.
+  let area = null, cache = null, sweepTimer = 0
+  const t0 = Date.now()
+  function looksPainted() {
+    const { dpr = 1 } = size, key = [values.palette, values.richness, values.background, values.photos, area.k, dpr].join('|')
+    if (cache && cache.made === made && cache.key === key) return cache.looks
+    const looks = sweepLooks(values).map(look => {
+      const m = dressed(made, values, look)
+      const c = new OffscreenCanvas(Math.max(1, Math.round(made.W * area.k * dpr)), Math.max(1, Math.round(made.H * area.k * dpr)))
+      const cx = c.getContext('2d')
+      cx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      paint(cx, m, values, { x: 0, y: 0, k: area.k, dpr })
+      return { c, line: m.light ? m.base.ink : m.base.paper }
+    })
+    cache = { made, key, looks }
+    return looks
+  }
+  function paintSweep() {
+    const looks = looksPainted(), { x, y, k } = area, w = made.W * k, h = made.H * k
+    const s = sweepAt(Date.now() - t0, looks.length, values)
+    ctx.drawImage(looks[s.now].c, x, y, w, h)
+    if (s.moved <= 0) return
+    const down = s.way === 'down', at = (down ? h : w) * s.moved
+    ctx.save()
+    ctx.beginPath()
+    down ? ctx.rect(x, y, w, at) : ctx.rect(x, y, at, h)
+    ctx.clip()
+    ctx.drawImage(looks[s.next].c, x, y, w, h)
+    ctx.restore()
+    if (!values.sweepLine || s.moved >= 1) return
+    ctx.fillStyle = looks[s.next].line
+    down ? ctx.fillRect(x, y + at - 1, w, 2) : ctx.fillRect(x + at - 1, y, 2, h)
+  }
+  function tick() {
+    if (!values.sweep || !area) { sweepTimer = 0; return }
+    const { dpr = 1 } = size
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    paintSweep()
+    sweepTimer = setTimeout(tick, 33)
+  }
 
   // Presets kept on the map: one local.ridges_setup item each, its title the name,
   // its setup the values (the layout's writes let the page make them as the person looking).
@@ -69,7 +110,9 @@ export default function draw({ canvas, theme, size, on, field, cursor, answer, c
     const roomW = width - dials.width - 40, roomH = height - 40 - (values.emblem ? 300 : 0)
     const k = Math.max(0.01, Math.min(roomW / made.W, roomH / made.H, 1))
     const x = dials.width + 20 + (roomW - made.W * k) / 2, y = 20 + (roomH - made.H * k) / 2
-    paint(ctx, made, values, { x, y, k, dpr })
+    area = { x, y, k }
+    if (values.sweep) { paintSweep(); if (!sweepTimer) sweepTimer = setTimeout(tick, 33) }
+    else paint(ctx, made, values, { x, y, k, dpr })
     if (values.emblem) {
       let ix = dials.width + 20
       for (const px of ICONS) {

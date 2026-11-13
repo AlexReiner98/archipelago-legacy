@@ -67,6 +67,13 @@ export const DIALS = [
     ] },
     { key: 'presetNote', kind: 'note' },
   ] },
+  { section: 'Sweep', items: [
+    check('sweep', 'Sweep between looks'),
+    slider('sweepSeconds', 'Seconds a look', 1, 8, 0.5, v => v.sweep),
+    { key: 'sweepWay', label: 'Line runs', kind: 'choice', when: v => v.sweep,
+      options: [['down', 'Down'], ['across', 'Across'], ['turns', 'Turns']] },
+    check('sweepLine', 'Show the line', v => v.sweep),
+  ] },
   { section: 'Palette', items: [
     { key: 'palette', label: 'Palette', kind: 'palette' },
     { key: 'swatches', label: 'Swatches', kind: 'swatches' },

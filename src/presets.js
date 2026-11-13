@@ -43,6 +43,7 @@ export const START = {
   step: 0.9, soft: 0.3, bands: 3,
   rows: 90, swell: true, swellReach: 0,
   clouds: 0, cloudSize: 1, heart: 1, tips: 0.15, fromPeaks: 0.8, spread: 0.5, wind: 0.6, windDir: 0, opacity: 0.92, shadow: 0.5,
+  sweep: false, sweepSeconds: 3, sweepWay: 'turns', sweepLine: true,
   landforms: true, hierarchy: 0.6, age: 0.6, relief: 0.6, edges: 0.5, foothills: 0.6, shallows: 0.4, line: 1.2, repeat: false,
   seed: 1,
 }
