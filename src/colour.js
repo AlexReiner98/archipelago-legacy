@@ -90,9 +90,10 @@ export function waters(p) {
   return { deep: hex(0.3, 0.9 * ha, 0.9 * hb), shallow }
 }
 
-// 6.5, first part: the land colours of a palette, blues removed (unless all are blue).
+// 6.5, first part: the land colours of a palette, blues removed (unless all are blue, or the
+// palette keeps its land as it is: ice and sea-floor blues are land in charts.js).
 export function lands(p) {
-  const keep = p.colours.map(h => !isWater(lab(h)))
+  const keep = p.colours.map(h => !!p.landAsIs || !isWater(lab(h)))
   const all = !keep.some(Boolean)
   const pick = (arr, i) => all || keep[i]
   return {

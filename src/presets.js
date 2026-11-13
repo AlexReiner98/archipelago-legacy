@@ -101,5 +101,8 @@ export const PRESETS = {
 PRESETS.Clouds.background = null
 // Old chart: the Share drawing as a historical map, its palette and ground from charts.js, swell lines on.
 PRESETS['Old chart'] = { ...PRESETS.Share, palette: 'oldChart', background: null, swell: true }
+// The five modern looks of exploration (charts.js), each the Share drawing on its own ground.
+for (const [name, palette] of [['Polar survey', 'polarSurvey'], ['Modern sea chart', 'seaChart'], ['Topographic survey', 'topoSurvey'], ['Orbit', 'orbit'], ['Deep sounding', 'deepSounding']])
+  PRESETS[name] = { ...PRESETS.Share, palette, background: null, swell: true }
 // The page opened on Share (section 10); it opens on Old chart while Alex makes a historical-map drawing (13 Nov 2026).
 export const OPENING = 'Old chart'
