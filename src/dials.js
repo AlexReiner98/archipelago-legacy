@@ -46,6 +46,7 @@ function load(values, name) {
   if (!s) return
   Object.assign(values, structuredClone(s))
   values.custom = structuredClone(s.custom ?? {})
+  values.mix = structuredClone(s.mix ?? null)
   values.preset = name
   values.editing = null
 }

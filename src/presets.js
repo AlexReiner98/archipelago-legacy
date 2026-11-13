@@ -99,10 +99,14 @@ export const PRESETS = {
 }
 // Clouds and Group of seven keep the palette's deep water as the ground.
 PRESETS.Clouds.background = null
-// Old chart: the Share drawing as a historical map, its palette and ground from charts.js, swell lines on.
-PRESETS['Old chart'] = { ...PRESETS.Share, palette: 'oldChart', background: null, swell: true }
-// The five modern looks of exploration (charts.js), each the Share drawing on its own ground.
-for (const [name, palette] of [['Polar survey', 'polarSurvey'], ['Modern sea chart', 'seaChart'], ['Topographic survey', 'topoSurvey'], ['Orbit', 'orbit'], ['Deep sounding', 'deepSounding']])
-  PRESETS[name] = { ...PRESETS.Share, palette, background: null, swell: true }
+// Alex's Wide spacing preset (saved on the map, e_ddfthb9r, 13 Nov 2026), less its palette: the base of the looks below.
+const WIDE = { ...FALLBACK, ticked: ALL, age: 0, face: "Georgia, \"Times New Roman\", serif", flow: 0, glow: true, halo: 0, land: 0.27, line: 0.6, name: true, rows: 165, seed: 15, soft: 1, step: 1.29, tips: 0.1, warp: 1.39, wind: 2, bands: 2, edges: 0.69, frame: "share", heart: 2.45, noise: 0.2, onMap: false, peaks: 0, scale: 0.75, swell: false, clouds: 0.35, drawAt: 0, emblem: false, height: 3, italic: true, letter: "A", photos: true, relief: 2, repeat: false, rugged: 1.63, shadow: 0, source: "diffusion", spread: 0, weight: 400, islands: 0, opacity: 1, pattern: 1, spacing: 0.54, variety: 0.45, windDir: 360, capitals: true, clearing: 0.96, flowRoom: 1, letterOn: false, maxSlope: 0.75, nameSize: 0.125, nameText: "Archipelago", position: "centre", richness: 1, shallows: 2.02, cloudSize: 0.96, flowReach: 3, foothills: 1.92, fromPeaks: 0.96, hierarchy: 0.05, landforms: true, wholeName: false, background: null, glowAmount: 0, glowColour: "pale", letterSize: 0.85, lineWeight: 2.5, swellReach: 0, thickening: 0, archipelagos: 7, slopeVariety: 0.53, letterStrength: 1 }
+// The six looks of charts.js, each the Wide spacing drawing in its palette.
+for (const [name, palette] of [['Old chart', 'oldChart'], ['Polar survey', 'polarSurvey'], ['Modern sea chart', 'seaChart'], ['Topographic survey', 'topoSurvey'], ['Orbit', 'orbit'], ['Deep sounding', 'deepSounding']])
+  PRESETS[name] = { ...WIDE, palette }
+// Mixes: the Wide spacing drawing with each archipelago in a different look, the first one's ground behind all.
+PRESETS['Survey atlas'] = { ...WIDE, palette: 'topoSurvey', mix: ['seaChart', 'polarSurvey', 'oldChart'] }
+PRESETS['Night survey'] = { ...WIDE, palette: 'orbit', mix: ['deepSounding'] }
+PRESETS['Every look'] = { ...WIDE, palette: 'oldChart', mix: ['polarSurvey', 'seaChart', 'topoSurvey', 'orbit', 'deepSounding'] }
 // The page opened on Share (section 10); it opens on Old chart while Alex makes a historical-map drawing (13 Nov 2026).
 export const OPENING = 'Old chart'

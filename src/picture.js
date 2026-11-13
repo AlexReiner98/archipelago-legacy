@@ -26,12 +26,14 @@ export function picture(o, text = null) {
   if (w.anchorKeys) groups = w.anchorKeys
   else if (w.mode !== 'noise') {
     const ticked = PLACE_ORDER.filter(k => (o.ticked ?? []).includes(k))
-    const candidates = [o.palette, ...ticked.filter(k => k !== o.palette)]
+    // A preset may name its own mix of palettes (looks from charts.js among them) in place of the ticked places.
+    const mix = o.mix?.length ? o.mix : ticked
+    const candidates = [o.palette, ...mix.filter(k => k !== o.palette && byKey(k))]
     const sets = w.chained ? w.chains.map(c => c.pts) : w.sets ?? []
     groups = assignPalettes(o.palette, candidates, sets)
   }
   // A palette that is a look, not a place (charts.js), colours every archipelago.
-  if (byKey(o.palette)?.alone) groups = groups.map(() => o.palette)
+  if (byKey(o.palette)?.alone && !o.mix?.length) groups = groups.map(() => o.palette)
   settleForms(w, groups)
 
   // The text grids, when a canvas can set them.
