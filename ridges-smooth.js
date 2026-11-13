@@ -1,0 +1,342 @@
+// Ridges, smooth: the ridges drawing rebuilt from scratch so that every dial moves the land
+// continuously. Land is a smooth noise field in x, y and time; the seed is a place in that
+// field, not a fresh draw; colours climb with height. So any change, time included, reshapes
+// the islands gradually: they grow, pinch off and merge, never jump. One module, no imports:
+// it is a layout's drawing code as it stands.
+
+// ---- looks: each palette's land colours run from the lowest band to the peaks ----
+const LOOKS = [
+  { key: 'oldChart', name: 'Old chart', paper: '#efe3c4', ink: '#3b2a1a', ground: '#e8d9b5',
+    land: ['#7a5a3a', '#a88f5c', '#b5734a', '#8f9a63', '#c9a55c', '#dcc79a', '#ead9b0'], water: ['#a3b8ae', '#c4cfbd'] },
+  { key: 'polarSurvey', name: 'Polar survey', paper: '#f7f9fa', ink: '#1c2a33', ground: '#eef2f4',
+    land: ['#3e4c55', '#6f8794', '#a9c2cf', '#d5e2e9', '#f7f9fa'], water: ['#7fd0e0', '#cdeef3'] },
+  { key: 'seaChart', name: 'Modern sea chart', paper: '#ffffff', ink: '#111111', ground: '#ffffff',
+    land: ['#9c8a55', '#cdb36a', '#e7cf86', '#f3e3a8'], water: ['#8fc8ea', '#d6ecf9'] },
+  { key: 'topoSurvey', name: 'Topographic survey', paper: '#fbfaf6', ink: '#7a4a24', ground: '#fbfaf6',
+    land: ['#6f9a57', '#a9c98a', '#d9e8c4', '#c9b49a', '#9d8a76', '#e9e4dc'], water: ['#5bb5e0', '#bfe2f3'] },
+  { key: 'orbit', name: 'Orbit', paper: '#e9edf2', ink: '#0b0e14', ground: '#0b0e14',
+    land: ['#8c1c30', '#c8283c', '#e0566a', '#a99a80', '#d9c7a6', '#f2efe9'], water: ['#123a5c', '#2b9fc4'] },
+  { key: 'deepSounding', name: 'Deep sounding', paper: '#dfeaf5', ink: '#07142a', ground: '#07142a',
+    land: ['#3b2a6b', '#2c5f9e', '#1f9aa8', '#4cc38a', '#c7e34d', '#f2c14e'], water: ['#0e2a52', '#1c4880'] },
+]
+const lookOf = key => LOOKS.find(l => l.key === key) ?? LOOKS[0]
+const luma = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) }
+
+// ---- the dials, as data: every one a number or a tick that moves the picture continuously ----
+const DIALS = [
+  { head: 'Look' },
+  { key: 'look', kind: 'looks' },
+  { head: 'Land' },
+  { key: 'place', label: 'Place', min: 0, max: 100, step: 0.1 },
+  { key: 'land', label: 'Land', min: 0, max: 1, step: 0.01 },
+  { key: 'size', label: 'Island size', min: 0.5, max: 4, step: 0.05 },
+  { key: 'chains', label: 'Archipelagos', min: 0, max: 1.5, step: 0.01 },
+  { key: 'rough', label: 'Rough coasts', min: 0, max: 1, step: 0.01 },
+  { key: 'edges', label: 'Edges', min: 0, max: 2, step: 0.01 },
+  { head: 'Rows' },
+  { key: 'rows', label: 'Rows', min: 30, max: 200, step: 1 },
+  { key: 'height', label: 'Height', min: 0.2, max: 4, step: 0.05 },
+  { key: 'bands', label: 'Bands', min: 2, max: 9, step: 1 },
+  { key: 'shallows', label: 'Shallows', min: 0, max: 1, step: 0.01 },
+  { key: 'lineWeight', label: 'Line weight', min: 0, max: 3, step: 0.05 },
+  { key: 'swell', label: 'Swell lines', kind: 'check' },
+  { head: 'Name' },
+  { key: 'name', label: 'Name', kind: 'check' },
+  { key: 'clearing', label: 'Clearing', min: 0, max: 2, step: 0.01 },
+  { head: 'Morph' },
+  { key: 'time', label: 'Time', min: 0, max: 50, step: 0.01 },
+  { key: 'play', label: 'Play', kind: 'check' },
+  { key: 'speed', label: 'Speed', min: 0.02, max: 1, step: 0.01 },
+  { head: 'Sweep' },
+  { key: 'sweep', label: 'Sweep between looks', kind: 'check' },
+  { key: 'sweepSeconds', label: 'Seconds a look', min: 1, max: 8, step: 0.5 },
+]
+const START = {
+  look: 'oldChart', place: 15, land: 0.36, size: 2.4, chains: 0.6, rough: 0.4, edges: 1.3,
+  rows: 80, height: 2.2, bands: 6, shallows: 0.5, lineWeight: 0.7, swell: true,
+  name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, sweepSeconds: 3,
+}
+
+// ---- smooth noise in three dimensions: value noise on a hashed lattice, quintic between ----
+function hash(x, y, z) {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295 * 2 - 1
+}
+const fade = t => t * t * t * (t * (t * 6 - 15) + 10)
+function noise(x, y, z) {
+  const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z)
+  const u = fade(x - x0), v = fade(y - y0), w = fade(z - z0)
+  const at = (i, j, k) => hash(x0 + i, y0 + j, z0 + k)
+  const lerp = (a, b, t) => a + (b - a) * t
+  const a = lerp(lerp(at(0, 0, 0), at(1, 0, 0), u), lerp(at(0, 1, 0), at(1, 1, 0), u), v)
+  const b = lerp(lerp(at(0, 0, 1), at(1, 0, 1), u), lerp(at(0, 1, 1), at(1, 1, 1), u), v)
+  return lerp(a, b, w)
+}
+function fbm(x, y, z, octaves, rough) {
+  let sum = 0, amp = 1, norm = 0, f = 1
+  for (let o = 0; o < octaves; o++) { sum += amp * noise(x * f, y * f, z * f + o * 17.3); norm += amp; amp *= 0.35 + 0.3 * rough; f *= 2.03 }
+  return sum / norm
+}
+const smooth01 = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
+
+// ---- the picture: rows of land profiles over a field, drawn back to front ----
+const W = 1200, H = 630, M = 50
+
+// The land's value at a point: above 0 is land. Every input moves it continuously.
+function fieldAt(x, y, d, clear) {
+  const s = d.size / 300, p = d.place * 0.37, t = d.time * 0.25
+  const detail = fbm(x * s + p, y * s - p * 0.6, t, 4, d.rough)
+  const big = noise(x * s * 0.28 + 31.7 + p * 0.3, y * s * 0.28 + 7.1, t * 0.4 + 5)
+  let f = 0.75 * detail + d.chains * 0.55 * big + (d.land - 0.5) * 0.9
+  const e = Math.min(x - M, W - M - x, y - M, H - M - y) / 110
+  f -= d.edges * 0.6 * (1 - smooth01(e))
+  if (clear) f -= d.clearing * 0.9 * clear(x, y)
+  return f
+}
+
+// The name's clearing: 1 inside a padded box round the words, easing to 0 beyond it.
+function clearingOf(box) {
+  if (!box) return null
+  return (x, y) => {
+    const dx = Math.max(box.x0 - x, 0, x - box.x1), dy = Math.max(box.y0 - y, 0, y - box.y1)
+    return 1 - smooth01(Math.hypot(dx, dy) / 70)
+  }
+}
+
+// Each row's runs of land and shallows, sampled across, their ends found where the field crosses.
+function rowsOf(d, box) {
+  const R = Math.round(d.rows), gap = (H - 2 * M) / R, step = 3, clear = d.name ? clearingOf(box) : null
+  const xs = []
+  for (let x = M; x <= W - M; x += step) xs.push(x)
+  const sh = 0.18 * d.shallows
+  const rows = []
+  for (let r = 0; r < R; r++) {
+    const y = M + (r + 0.5) * gap
+    const f = xs.map(x => fieldAt(x, y, d, clear))
+    rows.push({ y, gap, land: runs(xs, f, 0), shallow: sh > 0 ? runs(xs, f.map(v => v + sh), 0, sh) : [] })
+  }
+  return rows
+}
+function runs(xs, f, level) {
+  const out = []
+  let cur = null
+  const cross = i => xs[i - 1] + (level - f[i - 1]) / (f[i] - f[i - 1]) * (xs[i] - xs[i - 1])
+  for (let i = 0; i < xs.length; i++) {
+    const on = f[i] > level
+    if (on && !cur) cur = { pts: i ? [[cross(i), 0]] : [[xs[0], f[0]]] }
+    if (on) cur.pts.push([xs[i], f[i]])
+    if (!on && cur) { cur.pts.push([cross(i), 0]); out.push(cur); cur = null }
+  }
+  if (cur) out.push(cur)
+  return out
+}
+
+// ---- painting ----
+function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
+  const light = luma(look.ground) > 140
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(k, k)
+  ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip()
+  ctx.fillStyle = look.ground
+  ctx.fillRect(0, 0, W, H)
+  ctx.lineJoin = 'round'
+  const lw = d.lineWeight, B = Math.round(d.bands), L = look.land
+  const bandColour = b => L[Math.round(b * (L.length - 1) / Math.max(1, B - 1))]
+  for (const row of rows) {
+    const peak = row.gap * d.height * 6
+    if (d.swell) {
+      ctx.strokeStyle = (light ? look.ink : look.paper) + (light ? '2e' : '4d')
+      ctx.lineWidth = 0.6
+      ctx.beginPath(); ctx.moveTo(M, row.y); ctx.lineTo(W - M, row.y); ctx.stroke()
+    }
+    for (const run of row.shallow) {
+      ctx.beginPath()
+      ctx.moveTo(run.pts[0][0], row.y)
+      for (const [px, v] of run.pts) ctx.lineTo(px, row.y - Math.min(v, 0.12) * row.gap * 4)
+      ctx.lineTo(run.pts.at(-1)[0], row.y)
+      ctx.closePath()
+      ctx.fillStyle = look.water[1]
+      ctx.fill()
+      if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = 0.5 * lw; ctx.stroke() }
+    }
+    for (const run of row.land) {
+      const h = v => peak * (1 - Math.exp(-2.2 * v))
+      const top = Math.max(...run.pts.map(([, v]) => h(v)))
+      // Bands from the highest down, each drawn to its own cap: band b shows between its two levels.
+      for (let b = B - 1; b >= 0; b--) {
+        const cap = peak * 0.9 * (b + 1) / B
+        if (b < B - 1 && cap > top + peak * 0.9 / B) continue
+        ctx.beginPath()
+        ctx.moveTo(run.pts[0][0], row.y)
+        for (const [px, v] of run.pts) ctx.lineTo(px, row.y - Math.min(h(v), b === B - 1 ? Infinity : cap))
+        ctx.lineTo(run.pts.at(-1)[0], row.y)
+        ctx.closePath()
+        ctx.fillStyle = bandColour(b)
+        ctx.fill()
+        if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = (b === B - 1 ? 1 : 0.35) * lw; ctx.stroke() }
+      }
+    }
+  }
+  if (d.name && box) {
+    ctx.fillStyle = light ? look.ink : look.paper
+    ctx.font = box.font
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'alphabetic'
+    ctx.letterSpacing = `${box.spacing}px`
+    ctx.fillText(box.text, W / 2 + box.spacing / 2, box.base)
+    ctx.letterSpacing = '0px'
+  }
+  ctx.restore()
+}
+
+// Where the name stands, measured once for its clearing and its painting.
+function nameBox(ctx, d) {
+  if (!d.name) return null
+  const px = Math.round(H * 0.125), spacing = Math.round(px * 0.54), text = 'ARCHIPELAGO'
+  const font = `italic 400 ${px}px Georgia, "Times New Roman", serif`
+  ctx.save(); ctx.font = font; ctx.letterSpacing = `${spacing}px`
+  const w = ctx.measureText(text).width
+  ctx.restore()
+  const base = H / 2 + px * 0.35
+  return { text, font, spacing, base, x0: W / 2 - w / 2, x1: W / 2 + w / 2, y0: base - px * 0.75, y1: base + px * 0.1 }
+}
+
+// ---- the panel: a flat list of dials at the left ----
+function paintPanel(ctx, d, height, scroll, c, hits) {
+  const width = 260, pad = 16
+  ctx.save()
+  ctx.fillStyle = c.panel; ctx.fillRect(0, 0, width, height)
+  ctx.fillStyle = c.line; ctx.fillRect(width - 1, 0, 1, height)
+  ctx.beginPath(); ctx.rect(0, 0, width - 1, height); ctx.clip()
+  ctx.translate(0, -scroll)
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = c.text; ctx.font = '600 15px system-ui, sans-serif'
+  ctx.fillText('Ridges, smooth', pad, 26)
+  let y = 48
+  for (const dial of DIALS) {
+    if (dial.head) {
+      ctx.fillStyle = c.muted; ctx.font = '600 11px system-ui, sans-serif'
+      ctx.fillText(dial.head.toUpperCase().split('').join(' '), pad, y + 14)
+      y += 30; continue
+    }
+    if (dial.kind === 'looks') {
+      LOOKS.forEach((l, i) => {
+        const x0 = pad + (i % 3) * 76, y0 = y + Math.floor(i / 3) * 40
+        ctx.fillStyle = l.ground; ctx.fillRect(x0, y0, 70, 18)
+        l.land.forEach((col, j) => { ctx.fillStyle = col; ctx.fillRect(x0 + 4 + j * (62 / l.land.length), y0 + 4, 62 / l.land.length, 10) })
+        if (d.look === l.key) { ctx.fillStyle = c.accent; ctx.fillRect(x0, y0 + 20, 70, 2) }
+        ctx.fillStyle = d.look === l.key ? c.text : c.muted; ctx.font = '11px system-ui, sans-serif'
+        ctx.fillText(fit(ctx, l.name, 70), x0, y0 + 30)
+        hits.push({ x0, x1: x0 + 70, y0, y1: y0 + 36, act: v => { v.look = l.key } })
+      })
+      y += Math.ceil(LOOKS.length / 3) * 40 + 4; continue
+    }
+    if (dial.kind === 'check') {
+      ctx.strokeStyle = c.muted; ctx.lineWidth = 1; ctx.strokeRect(pad + 0.5, y + 7.5, 12, 12)
+      if (d[dial.key]) { ctx.fillStyle = c.accent; ctx.fillRect(pad + 3, y + 10, 7, 7) }
+      ctx.fillStyle = c.text; ctx.font = '13px system-ui, sans-serif'; ctx.fillText(dial.label, pad + 20, y + 14)
+      hits.push({ x0: pad, x1: width - pad, y0: y + 2, y1: y + 26, act: v => { v[dial.key] = !v[dial.key] } })
+      y += 28; continue
+    }
+    const x0 = pad, x1 = width - pad, v = d[dial.key], t = (v - dial.min) / (dial.max - dial.min)
+    ctx.fillStyle = c.text; ctx.font = '13px system-ui, sans-serif'; ctx.fillText(dial.label, x0, y + 12)
+    ctx.fillStyle = c.muted; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'right'
+    ctx.fillText(String(Math.abs(v) >= 10 ? Math.round(v) : +v.toFixed(2)), x1, y + 12); ctx.textAlign = 'left'
+    const ty = y + 30
+    ctx.fillStyle = c.line; ctx.fillRect(x0, ty - 1.5, x1 - x0, 3)
+    ctx.fillStyle = c.accent; ctx.fillRect(x0, ty - 1.5, (x1 - x0) * t, 3)
+    ctx.beginPath(); ctx.arc(x0 + (x1 - x0) * t, ty, 7, 0, 2 * Math.PI); ctx.fill()
+    hits.push({ x0: x0 - 8, x1: x1 + 8, y0: ty - 12, y1: ty + 12, dial, track: [x0, x1] })
+    y += 44
+  }
+  ctx.restore()
+  return y + pad
+}
+function fit(ctx, text, room) {
+  if (ctx.measureText(text).width <= room) return text
+  while (text.length > 1 && ctx.measureText(text + '…').width > room) text = text.slice(0, -1)
+  return text + '…'
+}
+const snap = (dial, v) => {
+  const s = dial.min + Math.round((v - dial.min) / dial.step) * dial.step
+  return +Math.max(dial.min, Math.min(dial.max, s)).toFixed(String(dial.step).split('.')[1]?.length ?? 0)
+}
+
+// ---- the drawing ----
+export default function draw({ canvas, theme, size, on, cursor }) {
+  const ctx = canvas.getContext('2d')
+  const d = { ...START }
+  const c = { panel: theme?.inner ?? '#1d1d1b', line: theme?.line ?? '#3a3a36', text: theme?.text ?? '#e7e4e0', muted: theme?.muted ?? '#9a978f', accent: '#3198e8' }
+  const around = theme?.dark === false ? '#f6f5f2' : '#161614'
+  let hits = [], scroll = 0, tall = 0, drag = null, timer = 0, last = Date.now(), area = null
+  const t0 = Date.now()
+
+  function picture() {
+    const box = nameBox(ctx, d)
+    return { box, rows: rowsOf(d, box) }
+  }
+  function frame() {
+    const { width, height, dpr = 1 } = size
+    if (canvas.width !== Math.round(width * dpr)) canvas.width = Math.round(width * dpr)
+    if (canvas.height !== Math.round(height * dpr)) canvas.height = Math.round(height * dpr)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.fillStyle = around; ctx.fillRect(0, 0, width, height)
+    const roomW = width - 260 - 40, roomH = height - 40
+    const k = Math.max(0.01, Math.min(roomW / W, roomH / H, 1))
+    area = { x: 260 + 20 + (roomW - W * k) / 2, y: 20 + (roomH - H * k) / 2, k }
+    const p = picture()
+    if (!d.sweep) paintPicture(ctx, d, lookOf(d.look), p.rows, p.box, area)
+    else {
+      // The sweep: this look, then the next behind a line crossing down or across, turn about.
+      const order = [d.look, ...LOOKS.map(l => l.key).filter(k2 => k2 !== d.look)]
+      const per = d.sweepSeconds * 1000, at = (Date.now() - t0) % (order.length * per)
+      const i = Math.floor(at / per), u = smooth01(((at - i * per) / per - 0.55) / 0.45)
+      const now = lookOf(order[i]), next = lookOf(order[(i + 1) % order.length]), down = i % 2 === 0
+      paintPicture(ctx, d, now, p.rows, p.box, area)
+      if (u > 0) {
+        const w = W * area.k, h = H * area.k, reach = (down ? h : w) * u
+        ctx.save(); ctx.beginPath()
+        down ? ctx.rect(area.x, area.y, w, reach) : ctx.rect(area.x, area.y, reach, h)
+        ctx.clip(); paintPicture(ctx, d, next, p.rows, p.box, area); ctx.restore()
+        if (u < 1) {
+          ctx.fillStyle = luma(next.ground) > 140 ? next.ink : next.paper
+          down ? ctx.fillRect(area.x, area.y + reach - 1, w, 2) : ctx.fillRect(area.x + reach - 1, area.y, 2, h)
+        }
+      }
+    }
+    hits = []
+    tall = paintPanel(ctx, d, height, scroll, c, hits)
+    if (tall > height) { ctx.fillStyle = c.muted; ctx.fillRect(256, (scroll / tall) * height, 3, (height / tall) * height) }
+  }
+  function loop() {
+    const now = Date.now(), dt = Math.min(0.1, (now - last) / 1000)
+    last = now
+    if (d.play) d.time = (d.time + dt * d.speed * 4) % 50
+    frame()
+    timer = d.play || d.sweep ? setTimeout(loop, 33) : 0
+  }
+  function changed() { if (!timer) { last = Date.now(); loop() } }
+  const hitAt = (x, y) => (x < 260 ? hits.find(h => x >= h.x0 && x <= h.x1 && y + scroll >= h.y0 && y + scroll <= h.y1) : undefined)
+  const set = (h, x) => { d[h.dial.key] = snap(h.dial, h.dial.min + Math.max(0, Math.min(1, (x - h.track[0]) / (h.track[1] - h.track[0]))) * (h.dial.max - h.dial.min)) }
+
+  on?.('pointerdown', e => {
+    const h = hitAt(e.x, e.y)
+    if (!h) return
+    if (h.track) { drag = h; set(h, e.x) } else h.act(d)
+    changed()
+  })
+  on?.('pointermove', e => {
+    if (drag) { set(drag, e.x); changed(); return }
+    cursor?.(hitAt(e.x, e.y) ? 'pointer' : 'default')
+  })
+  on?.('pointerup', () => { drag = null })
+  on?.('wheel', e => {
+    if (e.x >= 260) return
+    scroll = Math.max(0, Math.min(scroll + e.deltaY, tall - size.height))
+    changed()
+  })
+  on?.('resize', changed)
+  loop()
+}
