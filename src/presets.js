@@ -99,5 +99,7 @@ export const PRESETS = {
 }
 // Clouds and Group of seven keep the palette's deep water as the ground.
 PRESETS.Clouds.background = null
-// The page opens on the most recent preset named Share... (section 10).
-export const OPENING = 'Share'
+// Old chart: the Share drawing as a historical map, its palette and ground from charts.js, swell lines on.
+PRESETS['Old chart'] = { ...PRESETS.Share, palette: 'oldChart', background: null, swell: true }
+// The page opened on Share (section 10); it opens on Old chart while Alex makes a historical-map drawing (13 Nov 2026).
+export const OPENING = 'Old chart'

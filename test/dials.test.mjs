@@ -1,7 +1,7 @@
 // node test/dials.test.mjs: the panel's dials cover the setup, keep to their ranges, and act as the spec says.
 import assert from 'node:assert'
 import { DIALS, defaults, press, valueAt, snap, typed, panel, MENU } from '../src/dials.js'
-import { START, PRESETS } from '../src/presets.js'
+import { START, PRESETS, OPENING } from '../src/presets.js'
 import { PLACE_ORDER } from '../src/colour.js'
 
 const dials = DIALS.flatMap(s => s.items.flatMap(d => d.items ?? [d]))
@@ -23,7 +23,7 @@ const inRange = (where, v) => {
 }
 inRange('start', START)
 inRange('defaults', defaults())
-assert.strictEqual(defaults().preset, 'Share')
+assert.strictEqual(defaults().preset, OPENING)
 
 // Every preset loads through the menu, and the panel paints over it.
 const ctx = new Proxy({ measureText: () => ({ width: 40 }) }, { get: (t, k) => t[k] ?? (() => {}), set: () => true })
@@ -38,7 +38,7 @@ for (const name of Object.keys(PRESETS)) {
   panel(v, {}).paint(ctx, 400)
 }
 // Stepping the menu loads the next preset.
-{ const v = defaults(); assert.ok(press({ dial: presetDial, step: 1 }, v)); assert.strictEqual(v.preset, Object.keys(PRESETS)[1]) }
+{ const v = defaults(); assert.ok(press({ dial: presetDial, step: 1 }, v)); const keys = Object.keys(PRESETS); assert.strictEqual(v.preset, keys[(keys.indexOf(OPENING) + 1) % keys.length]) }
 
 const button = key => dials.find(d => d.key === key)
 { const v = defaults(), s = v.seed; assert.ok(press({ dial: button('reseed') }, v)); assert.strictEqual(v.seed, s + 1) }
