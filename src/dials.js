@@ -35,17 +35,36 @@ function shuffle(values) {
   values.custom[p.key] = { ...(values.custom[p.key] ?? {}), colours, ...(weights ? { weights } : {}) }
 }
 
-// Loading a preset sets every value (section 10).
+// Presets saved on the map (local.ridges_setup items), by name, as the page last heard of them.
+export const SAVED = {}
+// A preset's names: those built in, then those saved on the map.
+export const presetNames = () => [...Object.keys(PRESETS), ...Object.keys(SAVED).filter(k => !(k in PRESETS)).sort((a, b) => a.localeCompare(b))]
+
+// Loading a preset sets every value (section 10); a saved one brings its palette edits too.
 function load(values, name) {
-  Object.assign(values, structuredClone(PRESETS[name]))
-  values.custom = {}
+  const s = PRESETS[name] ?? SAVED[name]
+  if (!s) return
+  Object.assign(values, structuredClone(s))
+  values.custom = structuredClone(s.custom ?? {})
   values.preset = name
   values.editing = null
 }
 
+// What a preset keeps: every value but the panel's own state.
+export function captured(values) {
+  const { preset, presetName, presetNote, editing, want, ...rest } = values
+  return structuredClone(rest)
+}
+
 export const DIALS = [
   { section: 'Presets', open: true, items: [
-    { key: 'preset', label: 'Preset', kind: 'select', options: Object.keys(PRESETS).map(k => [k, k]), load },
+    { key: 'preset', label: 'Preset', kind: 'select', get options() { return presetNames().map(k => [k, k]) }, load },
+    { key: 'presetName', label: 'Save as', kind: 'text' },
+    { key: 'presetActs', kind: 'buttons', items: [
+      { key: 'presetSave', label: 'Save', kind: 'button', do: v => { v.want = 'save' } },
+      { key: 'presetDelete', label: 'Delete', kind: 'button', do: v => { v.want = 'delete' } },
+    ] },
+    { key: 'presetNote', kind: 'note' },
   ] },
   { section: 'Palette', items: [
     { key: 'palette', label: 'Palette', kind: 'palette' },
@@ -427,6 +446,14 @@ const PICKS = {
       x += w + 14
     }
     return y + ROW.text
+  },
+  // A line of what just happened (Saved, Waits for approval), or nothing.
+  note(ctx, d, values, c, y) {
+    if (!values[d.key]) return y
+    ctx.fillStyle = c.muted
+    ctx.font = '12px system-ui, sans-serif'
+    ctx.fillText(values[d.key], ROW.pad, y + 9)
+    return y + 20
   },
   // A few buttons on one row.
   buttons(ctx, d, values, c, y, width, hits) {

@@ -5,11 +5,12 @@
 import { picture } from './picture.js'
 import { paint, icon } from './paint.js'
 import { text } from './text.js'
-import { panel, defaults, valueAt, typed, press } from './dials.js'
+import { panel, defaults, valueAt, typed, press, SAVED, captured } from './dials.js'
+import { PRESETS, OPENING } from './presets.js'
 
 const ICONS = [16, 24, 32, 48, 64, 128]
 
-export default function draw({ canvas, theme, size, on, field, cursor }) {
+export default function draw({ canvas, theme, size, on, field, cursor, answer, change }) {
   const ctx = canvas.getContext('2d')
   const values = defaults()
   const colours = {
@@ -21,7 +22,42 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
   const around = theme?.dark === false ? '#f6f5f2' : '#161614'
   const dials = panel(values, colours)
   let made = picture(values, text)
-  let drag = null, pending = 0, shownFields = new Set()
+  let drag = null, pending = 0, shownFields = new Set(), noteTimer = 0
+
+  // Presets kept on the map: one local.ridges_setup item each, its title the name,
+  // its setup the values (the layout's writes let the page make them as the person looking).
+  const TYPE = 'local.ridges_setup'
+  const items = () => (answer?.items ?? []).filter(it => it.type === TYPE)
+  function heard() {
+    for (const k of Object.keys(SAVED)) delete SAVED[k]
+    for (const it of items()) if (it.fields?.setup && typeof it.fields.setup === 'object') SAVED[it.title] = it.fields.setup
+  }
+  heard()
+  function say(text) {
+    values.presetNote = text
+    render()
+    clearTimeout(noteTimer)
+    noteTimer = setTimeout(() => { values.presetNote = ''; render() }, 4000)
+  }
+  async function keep(what) {
+    if (!change) return say('Saving needs the map')
+    const name = String((what === 'save' ? values.presetName : values.preset) ?? '').trim()
+    if (!name) return say(what === 'save' ? 'Name it first' : 'Choose one first')
+    if (name in PRESETS) return say('A built-in preset stays as it is')
+    const it = items().find(i => i.title === name)
+    if (what === 'delete' && !it) return say('Not on the map')
+    const setup = captured(values)
+    const ops = what === 'save'
+      ? [it ? { op: 'update', id: it.id, props: { setup } } : { op: 'create', type: TYPE, title: name, props: { setup } }]
+      : [{ op: 'archive', id: it.id }]
+    say(what === 'save' ? 'Saving…' : 'Deleting…')
+    const done = await change(ops, what === 'save' ? `Saved the ridges preset "${name}"` : `Deleted the ridges preset "${name}"`)
+    if (done?.error) return say(String(done.error))
+    if (done?.status === 'proposed') return say('Waits for approval')
+    if (what === 'save') { SAVED[name] = setup; values.preset = name }
+    else { delete SAVED[name]; if (values.preset === name) values.preset = OPENING }
+    say(what === 'save' ? `Saved "${name}"` : `Deleted "${name}"`)
+  }
 
   function render() {
     const { width, height, dpr = 1 } = size
@@ -77,7 +113,11 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     if ('pick' in h) { dials.closeMenu(); press(h, values); render(); remake(); return }
     if (h.section) { dials.toggle(h.section); render() }
     else if (h.track) { drag = h; set(h, e.x) }
-    else { const again = press(h, values); render(); if (again) remake() }
+    else {
+      const again = press(h, values)
+      if (values.want) { const what = values.want; delete values.want; keep(what); return }
+      render(); if (again) remake()
+    }
   })
   on?.('pointermove', e => {
     if (drag) return set(drag, e.x)
@@ -91,5 +131,7 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     remake(!done)
   })
   on?.('resize', render)
+  // The map changed (a preset saved here or elsewhere): the presets are read again, the picture kept.
+  on?.('answer', next => { answer = next; heard(); render() })
   render()
 }
