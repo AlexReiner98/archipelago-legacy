@@ -131,7 +131,7 @@ export default function draw({ canvas, theme, size, on, field, cursor, answer, c
     const now = new Set()
     for (const h of dials.fields()) {
       now.add(h.dial.key)
-      field(h.dial.key, { x: h.x0, y: h.y0, width: h.x1 - h.x0, height: h.y1 - h.y0, value: h.value ?? values[h.dial.key], title: h.dial.label })
+      field(h.dial.key, { x: h.x0, y: h.y0, width: h.x1 - h.x0, height: h.y1 - h.y0, value: h.value ?? values[h.dial.key] ?? '', title: h.dial.label })
     }
     for (const k of shownFields) if (!now.has(k)) field(k, null)
     shownFields = now
