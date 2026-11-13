@@ -71,7 +71,10 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
 
   on?.('pointerdown', e => {
     const h = dials.hit(e.x, e.y)
-    if (!h) return
+    if (!h || h.inside) return
+    if (h.close) { dials.closeMenu(); render(); return }
+    if (h.rows) { dials.openMenu(h); render(); return }
+    if ('pick' in h) { dials.closeMenu(); press(h, values); render(); remake(); return }
     if (h.section) { dials.toggle(h.section); render() }
     else if (h.track) { drag = h; set(h, e.x) }
     else { const again = press(h, values); render(); if (again) remake() }
@@ -81,7 +84,7 @@ export default function draw({ canvas, theme, size, on, field, cursor }) {
     cursor?.(dials.hit(e.x, e.y) ? 'pointer' : 'default')
   })
   on?.('pointerup', () => { if (drag) { drag = null; remake() } })
-  on?.('wheel', e => { if (e.x < dials.width && dials.scrollBy(e.deltaY)) render() })
+  on?.('wheel', e => { if (e.x < dials.width && dials.scrollBy(e.deltaY, e.x, e.y)) render() })
   on?.('field', ({ key, value, done }) => {
     if (!typed(values, key, value)) return
     render()

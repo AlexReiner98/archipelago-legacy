@@ -165,17 +165,43 @@ export function panel(values, colours, width = 260) {
   // The panel scrolls when its open sections run past the canvas's foot:
   // hits are kept where they are drawn on the panel, before the scroll.
   let scroll = 0, tall = 0, seen = 0
+  // A select's menu, while it is open: its options under the control (over it
+  // when there is more room above), in canvas coordinates, scrolled by off.
+  let menu = null
   const clamp = () => { scroll = Math.max(0, Math.min(scroll, tall - seen)) }
   return {
     width,
     toggle(section) { open.has(section) ? open.delete(section) : open.add(section) },
-    hit(x, y) { return x < width ? hits.find(h => x >= h.x0 && x <= h.x1 && y + scroll >= h.y0 && y + scroll <= h.y1) : undefined },
-    // Scrolls by the wheel's delta, and says whether the panel moved.
-    scrollBy(dy) { const was = scroll; scroll += dy; clamp(); return scroll !== was },
+    hit(x, y) {
+      if (menu) {
+        const m = menu
+        if (x < m.x0 || x > m.x1 || y < m.y || y > m.y + m.h) return { close: true }
+        const row = m.rows[Math.floor((y - m.y - MENU_PAD + m.off) / MENU_ROW)]
+        return row && !row.group ? { dial: m.dial, pick: row.value } : { inside: true }
+      }
+      return x < width ? hits.find(h => x >= h.x0 && x <= h.x1 && y + scroll >= h.y0 && y + scroll <= h.y1) : undefined
+    },
+    // Opens a select's menu from its hit, and closes it.
+    openMenu(h) { menu = { dial: h.dial, rows: h.rows, x0: h.x0, x1: h.x1, top: h.y0, foot: h.y1, off: 0, y: h.y1 - scroll, h: 0 } },
+    closeMenu() { menu = null },
+    // Scrolls by the wheel's delta, and says whether anything moved: an open
+    // menu scrolls its own options when the wheel is over it, and closes otherwise.
+    scrollBy(dy, x, y) {
+      if (menu && x != null && x >= menu.x0 && x <= menu.x1 && y >= menu.y && y <= menu.y + menu.h) {
+        const was = menu.off
+        menu.off = Math.max(0, Math.min(menu.off + dy, menu.rows.length * MENU_ROW + 2 * MENU_PAD - menu.h))
+        return menu.off !== was
+      }
+      const closed = !!menu
+      menu = null
+      const was = scroll; scroll += dy; clamp(); return scroll !== was || closed
+    },
     // The text fields the page should lay over the canvas: one per open text dial
     // wholly in sight, where it is on the canvas.
     fields() {
-      return hits.filter(h => h.dial?.kind === 'text' && h.y0 - scroll >= 0 && h.y1 - scroll <= seen)
+      // A field an open menu covers is taken away while it is open.
+      const covered = h => menu && h.y1 - scroll > menu.y && h.y0 - scroll < menu.y + menu.h
+      return hits.filter(h => h.dial?.kind === 'text' && h.y0 - scroll >= 0 && h.y1 - scroll <= seen && !covered(h))
         .map(h => ({ ...h, y0: h.y0 - scroll, y1: h.y1 - scroll }))
     },
     paint(ctx, height) {
@@ -218,6 +244,7 @@ export function panel(values, colours, width = 260) {
         ctx.fillStyle = c.muted
         ctx.fillRect(width - 4, (scroll / tall) * height, 3, (height / tall) * height)
       }
+      if (menu) paintMenu(ctx, menu, values, c, scroll, height)
     },
   }
 }
@@ -225,7 +252,7 @@ export function panel(values, colours, width = 260) {
 function item(ctx, d, values, c, y, width, hits) {
   const x0 = ROW.pad, x1 = width - ROW.pad
   if (d.kind === 'select') {
-    // A select: its label and option in a box; the left third steps back, the rest on.
+    // A select: its label and option in a box; a click opens its options.
     ctx.strokeStyle = c.line
     ctx.lineWidth = 1
     ctx.strokeRect(x0 + 0.5, y + 4.5, x1 - x0 - 1, 24)
@@ -240,9 +267,7 @@ function item(ctx, d, values, c, y, width, hits) {
     const said = d.options.find(([v]) => v === values[d.key])?.[1] ?? ''
     ctx.fillText(fit(ctx, said, x1 - x0 - lw - 36), x1 - 20, y + 17)
     ctx.textAlign = 'left'
-    const third = x0 + (x1 - x0) / 3
-    hits.push({ x0, x1: third, y0: y + 4, y1: y + 28, dial: d, step: -1 })
-    hits.push({ x0: third, x1, y0: y + 4, y1: y + 28, dial: d, step: 1 })
+    hits.push({ x0, x1, y0: y + 4, y1: y + 28, dial: d, rows: d.options.map(([value, said]) => ({ value, said })) })
     return y + ROW.button
   }
   if (d.kind === 'check') {
@@ -297,7 +322,7 @@ function item(ctx, d, values, c, y, width, hits) {
   return y + ROW.slider
 }
 
-// A click on a control: steps a select, flips a tick, runs a button or a pick.
+// A click on a control: picks or steps a select, flips a tick, runs a button or a pick.
 // Says whether the picture must be made again.
 export function press(hit, values) {
   if (hit.act) { hit.act(values); return !!hit.remake }
@@ -308,6 +333,12 @@ export function press(hit, values) {
       had.has(d.place) ? had.delete(d.place) : had.add(d.place)
       values.ticked = PLACE_ORDER.filter(k => had.has(k))
     } else values[d.key] = !values[d.key]
+  } else if (d?.kind === 'select' && 'pick' in hit) {
+    if (d.load) d.load(values, hit.pick)
+    else values[d.key] = hit.pick
+  } else if (d?.kind === 'palette' && 'pick' in hit) {
+    values[d.key] = hit.pick
+    values.editing = null
   } else if (d?.kind === 'select') {
     const n = d.options.length
     const i = d.options.findIndex(([v]) => v === values[d.key])
@@ -340,25 +371,22 @@ const round = v => (Math.abs(v) >= 10 ? Math.round(v) : +v.toFixed(3))
 // The palette's own controls. Each hit carries what a click does to the values
 // (act) and whether the picture must be made again (remake).
 const PICKS = {
-  // The palettes as a row you click through: left third back, the rest on.
+  // The palette in force, its group beside the label; a click opens every palette, by group.
   palette(ctx, d, values, c, y, width, hits) {
     const x0 = ROW.pad, x1 = width - ROW.pad
     const at = Math.max(0, MENU.findIndex(p => p.key === values[d.key]))
     label(ctx, d.label, MENU[at].group, c, x0, x1, y)
     ctx.fillStyle = c.text
     ctx.font = '13px system-ui, sans-serif'
-    ctx.fillText('‹', x0, y + 36)
+    ctx.strokeStyle = c.line
+    ctx.lineWidth = 1
+    ctx.strokeRect(x0 + 0.5, y + 24.5, x1 - x0 - 1, 24)
     ctx.textAlign = 'right'
-    ctx.fillText('›', x1, y + 36)
+    ctx.fillText('▾', x1 - 6, y + 37)
     ctx.textAlign = 'left'
-    ctx.fillText(fit(ctx, MENU[at].name, x1 - x0 - 36), x0 + 16, y + 36)
-    const go = step => v => {
-      v[d.key] = MENU[(at + step + MENU.length) % MENU.length].key
-      v.editing = null
-    }
-    const third = x0 + (x1 - x0) / 3
-    hits.push({ x0, x1: third, y0: y + 24, y1: y + 48, act: go(-1), remake: true })
-    hits.push({ x0: third, x1, y0: y + 24, y1: y + 48, act: go(1), remake: true })
+    ctx.fillText(fit(ctx, MENU[at].name, x1 - x0 - 30), x0 + 6, y + 37)
+    const rows = GROUPS.flatMap(g => [{ group: g }, ...MENU.filter(p => p.group === g).map(p => ({ value: p.key, said: p.name }))])
+    hits.push({ x0, x1, y0: y + 24, y1: y + 48, dial: d, rows })
     return y + ROW.text
   },
   // Paper, ink and the colours as squares; a click picks one to type its colour in.
@@ -414,6 +442,49 @@ const PICKS = {
     }
     return y + ROW.button
   },
+}
+
+const MENU_ROW = 22, MENU_PAD = 4
+
+// An open menu: a box of its options under its control, or over it when the
+// room is above, as tall as fits in sight; the option in force marked.
+function paintMenu(ctx, m, values, c, scroll, height) {
+  const want = m.rows.length * MENU_ROW + 2 * MENU_PAD
+  const below = height - (m.foot - scroll) - 8, above = (m.top - scroll) - 8
+  const up = below < want && above > below
+  m.h = Math.max(MENU_ROW + 2 * MENU_PAD, Math.min(want, up ? above : below))
+  m.y = up ? m.top - scroll - m.h : m.foot - scroll
+  m.off = Math.max(0, Math.min(m.off, want - m.h))
+  const now = values[m.dial.key]
+  ctx.save()
+  ctx.fillStyle = c.panel
+  ctx.fillRect(m.x0, m.y, m.x1 - m.x0, m.h)
+  ctx.strokeStyle = c.muted
+  ctx.lineWidth = 1
+  ctx.strokeRect(m.x0 + 0.5, m.y + 0.5, m.x1 - m.x0 - 1, m.h - 1)
+  ctx.beginPath()
+  ctx.rect(m.x0 + 1, m.y + 1, m.x1 - m.x0 - 2, m.h - 2)
+  ctx.clip()
+  ctx.textBaseline = 'middle'
+  m.rows.forEach((r, i) => {
+    const ry = m.y + MENU_PAD + i * MENU_ROW - m.off
+    if (ry + MENU_ROW < m.y || ry > m.y + m.h) return
+    if (r.group) {
+      ctx.fillStyle = c.muted
+      ctx.font = '600 11px system-ui, sans-serif'
+      ctx.fillText(fit(ctx, r.group, m.x1 - m.x0 - 16), m.x0 + 8, ry + MENU_ROW / 2)
+      return
+    }
+    if (r.value === now) { ctx.fillStyle = c.accent; ctx.fillRect(m.x0 + 1, ry, 3, MENU_ROW) }
+    ctx.fillStyle = r.value === now ? c.text : c.muted
+    ctx.font = '13px system-ui, sans-serif'
+    ctx.fillText(fit(ctx, r.said, m.x1 - m.x0 - 20), m.x0 + 10, ry + MENU_ROW / 2)
+  })
+  if (want > m.h) {
+    ctx.fillStyle = c.muted
+    ctx.fillRect(m.x1 - 4, m.y + (m.off / want) * m.h, 2, (m.h / want) * m.h)
+  }
+  ctx.restore()
 }
 
 function label(ctx, text, said, c, x0, x1, y) {
