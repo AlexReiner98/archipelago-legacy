@@ -64,14 +64,15 @@ function hash(x, y, z) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967295 * 2 - 1
 }
 const fade = t => t * t * t * (t * (t * 6 - 15) + 10)
+// Written out with no closures: it runs some 150,000 times a frame.
 function noise(x, y, z) {
-  const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z)
+  const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z), x1 = x0 + 1, y1 = y0 + 1, z1 = z0 + 1
   const u = fade(x - x0), v = fade(y - y0), w = fade(z - z0)
-  const at = (i, j, k) => hash(x0 + i, y0 + j, z0 + k)
-  const lerp = (a, b, t) => a + (b - a) * t
-  const a = lerp(lerp(at(0, 0, 0), at(1, 0, 0), u), lerp(at(0, 1, 0), at(1, 1, 0), u), v)
-  const b = lerp(lerp(at(0, 0, 1), at(1, 0, 1), u), lerp(at(0, 1, 1), at(1, 1, 1), u), v)
-  return lerp(a, b, w)
+  const a0 = hash(x0, y0, z0), a1 = hash(x1, y0, z0), a2 = hash(x0, y1, z0), a3 = hash(x1, y1, z0)
+  const b0 = hash(x0, y0, z1), b1 = hash(x1, y0, z1), b2 = hash(x0, y1, z1), b3 = hash(x1, y1, z1)
+  const ya = a0 + (a1 - a0) * u, yb = a2 + (a3 - a2) * u, za = ya + (yb - ya) * v
+  const yc = b0 + (b1 - b0) * u, yd = b2 + (b3 - b2) * u, zb = yc + (yd - yc) * v
+  return za + (zb - za) * w
 }
 function fbm(x, y, z, octaves, rough) {
   let sum = 0, amp = 1, norm = 0, f = 1
@@ -273,9 +274,15 @@ export default function draw({ canvas, theme, size, on, cursor }) {
   let hits = [], scroll = 0, tall = 0, drag = null, timer = 0, last = Date.now(), area = null
   const t0 = Date.now()
 
+  // The land is made again only when a dial that shapes it moves: a look or a sweep only repaints it.
+  const SHAPES = ['place', 'land', 'size', 'chains', 'rough', 'edges', 'rows', 'shallows', 'name', 'clearing', 'time']
+  let made = null
   function picture() {
+    const key = SHAPES.map(k => d[k]).join('|')
+    if (made?.key === key) return made
     const box = nameBox(ctx, d)
-    return { box, rows: rowsOf(d, box) }
+    made = { key, box, rows: rowsOf(d, box) }
+    return made
   }
   function frame() {
     const { width, height, dpr = 1 } = size
@@ -310,14 +317,23 @@ export default function draw({ canvas, theme, size, on, cursor }) {
     tall = paintPanel(ctx, d, height, scroll, c, hits)
     if (tall > height) { ctx.fillStyle = c.muted; ctx.fillRect(256, (scroll / tall) * height, 3, (height / tall) * height) }
   }
+  // One frame at a time, never queued behind another, and after each a rest as long as it took:
+  // where the drawing shares the page's thread, the page always keeps half of it.
+  let queued = false, took = 0
+  function changed() {
+    if (queued) return
+    queued = true
+    timer = setTimeout(loop, Math.max(16, took))
+  }
   function loop() {
+    queued = false
     const now = Date.now(), dt = Math.min(0.1, (now - last) / 1000)
     last = now
-    if (d.play) d.time = (d.time + dt * d.speed * 4) % 50
+    if (d.play) d.time = +((d.time + dt * d.speed * 4) % 50).toFixed(3)
     frame()
-    timer = d.play || d.sweep ? setTimeout(loop, 33) : 0
+    took = Date.now() - now
+    if (d.play || d.sweep) changed()
   }
-  function changed() { if (!timer) { last = Date.now(); loop() } }
   const hitAt = (x, y) => (x < 260 ? hits.find(h => x >= h.x0 && x <= h.x1 && y + scroll >= h.y0 && y + scroll <= h.y1) : undefined)
   const set = (h, x) => { d[h.dial.key] = snap(h.dial, h.dial.min + Math.max(0, Math.min(1, (x - h.track[0]) / (h.track[1] - h.track[0]))) * (h.dial.max - h.dial.min)) }
 
@@ -338,5 +354,8 @@ export default function draw({ canvas, theme, size, on, cursor }) {
     changed()
   })
   on?.('resize', changed)
+  // The map changed: nothing here reads it, but listening keeps the page from starting the drawing again.
+  on?.('answer', () => {})
+  last = Date.now()
   loop()
 }
