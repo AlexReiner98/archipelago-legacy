@@ -37,7 +37,7 @@ const DIALS = [
   { head: 'Rows' },
   { key: 'rows', label: 'Rows', min: 30, max: 200, step: 1 },
   { key: 'height', label: 'Height', min: 0.2, max: 4, step: 0.05 },
-  { key: 'bands', label: 'Bands', min: 2, max: 9, step: 1 },
+  { key: 'bands', label: 'Bands', min: 2, max: 24, step: 1 },
   { key: 'shallows', label: 'Shallows', min: 0, max: 1, step: 0.01 },
   { key: 'lineWeight', label: 'Line weight', min: 0, max: 3, step: 0.05 },
   { key: 'swell', label: 'Swell lines', kind: 'check' },
@@ -53,8 +53,8 @@ const DIALS = [
   { key: 'sweepSeconds', label: 'Seconds a look', min: 1, max: 8, step: 0.5 },
 ]
 const START = {
-  look: 'oldChart', place: 15, land: 0.36, size: 2.4, chains: 0.9, strung: 0.7, rough: 0.4, edges: 1.3,
-  rows: 80, height: 2.2, bands: 6, shallows: 0.5, lineWeight: 0.7, swell: true,
+  look: 'oldChart', place: 15, land: 0.45, size: 4, chains: 0.5, strung: 0.4, rough: 0.15, edges: 1.3,
+  rows: 140, height: 3.3, bands: 6, shallows: 0.3, lineWeight: 0.7, swell: true,
   name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, sweepSeconds: 3,
 }
 
@@ -120,7 +120,7 @@ function rowsOf(d, box) {
   for (let r = 0; r < R; r++) {
     const y = M + (r + 0.5) * gap
     const f = xs.map(x => fieldAt(x, y, d, clear))
-    rows.push({ y, gap, land: runs(xs, f, 0), shallow: sh > 0 ? runs(xs, f.map(v => v + sh), 0, sh) : [] })
+    rows.push({ y, gap, land: runs(xs, f, 0), shallow: sh > 0 ? runs(xs, f.map(v => v + sh), 0) : [], near: runs(xs, f.map(v => v + 0.32), 0) })
   }
   return rows
 }
@@ -149,13 +149,15 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
   ctx.fillRect(0, 0, W, H)
   ctx.lineJoin = 'round'
   const lw = d.lineWeight, B = Math.round(d.bands), L = look.land
-  const bandColour = b => L[Math.round(b * (L.length - 1) / Math.max(1, B - 1))]
-  for (const row of rows) {
+  rows.forEach((row, r) => {
     const peak = row.gap * d.height * 6
+    // The swell: lines along the row only near land, so the water hugs the coast as on the oracle.
     if (d.swell) {
       ctx.strokeStyle = (light ? look.ink : look.paper) + (light ? '2e' : '4d')
       ctx.lineWidth = 0.6
-      ctx.beginPath(); ctx.moveTo(M, row.y); ctx.lineTo(W - M, row.y); ctx.stroke()
+      ctx.beginPath()
+      for (const run of row.near) { ctx.moveTo(run.pts[0][0], row.y); ctx.lineTo(run.pts.at(-1)[0], row.y) }
+      ctx.stroke()
     }
     for (const run of row.shallow) {
       ctx.beginPath()
@@ -167,24 +169,34 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
       ctx.fill()
       if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = 0.5 * lw; ctx.stroke() }
     }
-    for (const run of row.land) {
-      const h = v => peak * (1 - Math.exp(-2.2 * v))
-      const top = Math.max(...run.pts.map(([, v]) => h(v)))
-      // Bands from the highest down, each drawn to its own cap: band b shows between its two levels.
-      for (let b = B - 1; b >= 0; b--) {
-        const cap = peak * 0.9 * (b + 1) / B
-        if (b < B - 1 && cap > top + peak * 0.9 / B) continue
+    // Strata: bands of one thickness up each ridge, the palette cycled from a colour each row picks,
+    // so neighbouring rows differ as on the oracle; a tall peak ends in the palette's lightest, a cap.
+    const bandH = peak / B, from = Math.floor((noise(r * 0.37, 3.1, 7.7) + 1) * 0.5 * L.length * 3)
+    const h = v => peak * Math.pow(Math.max(0, v) * 3.2, 1.3)
+    for (const raw of row.land) {
+      // The height is the land's value eased along the row, so each island rises as one dome, not a comb of spikes;
+      // the ends keep 0 so the coast stays where the field puts it.
+      const k = 6, vs = raw.pts.map(([, v]) => v)
+      const pts = raw.pts.map(([px], i) => {
+        let s = 0, n2 = 0
+        for (let j = Math.max(0, i - k); j <= Math.min(vs.length - 1, i + k); j++) { s += vs[j]; n2++ }
+        return [px, i === 0 || i === vs.length - 1 ? 0 : s / n2]
+      })
+      const run = { pts }
+      const top = Math.max(...run.pts.map(([, v]) => h(v))), n = Math.max(1, Math.ceil(top / bandH))
+      for (let b = n - 1; b >= 0; b--) {
+        const cap = b === n - 1 ? Infinity : (b + 1) * bandH
         ctx.beginPath()
         ctx.moveTo(run.pts[0][0], row.y)
-        for (const [px, v] of run.pts) ctx.lineTo(px, row.y - Math.min(h(v), b === B - 1 ? Infinity : cap))
+        for (const [px, v] of run.pts) ctx.lineTo(px, row.y - Math.min(h(v), cap))
         ctx.lineTo(run.pts.at(-1)[0], row.y)
         ctx.closePath()
-        ctx.fillStyle = bandColour(b)
+        ctx.fillStyle = b === n - 1 && n >= 4 ? L.at(-1) : L[(from + b) % (L.length - 1)]
         ctx.fill()
-        if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = (b === B - 1 ? 1 : 0.35) * lw; ctx.stroke() }
+        if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = (b === n - 1 ? 1 : 0.2) * lw; ctx.stroke() }
       }
     }
-  }
+  })
   if (d.name && box) {
     ctx.fillStyle = light ? look.ink : look.paper
     ctx.font = box.font
