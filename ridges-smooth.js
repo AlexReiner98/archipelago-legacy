@@ -43,6 +43,8 @@ const DIALS = [
   { key: 'place', label: 'Place', min: 0, max: 100, step: 0.1 },
   { key: 'pattern', label: 'Pattern', min: -0.3, max: 1.5, step: 0.01 },
   { key: 'mixing', label: 'Pattern variety', min: 0, max: 1, step: 0.01 },
+  { key: 'scale', label: 'Scale', min: 0, max: 1, step: 0.01 },
+  { key: 'seed', label: 'Seed', min: 1, max: 40, step: 1 },
   { key: 'warp', label: 'Warp', min: 0, max: 3, step: 0.01 },
   { key: 'land', label: 'Land', min: 0, max: 1, step: 0.01 },
   { key: 'size', label: 'Island size', min: 0.5, max: 4, step: 0.05 },
@@ -86,7 +88,7 @@ const DIALS = [
   { key: 'sweepSeconds', label: 'Seconds a look', min: 1, max: 8, step: 0.5 },
 ]
 const START = {
-  look: 'oldChart', place: 15, pattern: 1, mixing: 0.45, warp: 1.39, land: 0.6, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
+  look: 'oldChart', place: 15, pattern: 1, mixing: 0.45, scale: 0.75, seed: 15, warp: 1.39, land: 0.45, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
   rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 2, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0, rugged: 1.63, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
   name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, sweepSeconds: 3,
 }
@@ -115,26 +117,98 @@ function fbm(x, y, z, octaves, rough) {
 }
 const smooth01 = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
 
+// ---- the reaction-diffusion, run in time ----
+// The original's Gray-Scott field (diffusion.js there), kept as a running state instead of grown once: each
+// frame takes a few more steps from the last, so the islands grow, divide and settle in front of you. Pattern
+// and its variety set feed and kill in place, so turning them reorganises the land over a second or two
+// instead of starting it again; only a new seed or a new grid starts again.
+const rnd32 = seed => () => {
+  seed = (seed + 0x6d2b79f5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+// The spectrum the Pattern dial runs along, as the original's: dividing spots (0), worms (0.5), coral (1).
+const rates = t => [0.0367 + (0.0545 - 0.0367) * t, 0.0649 + (0.062 - 0.0649) * t]
+
+function rdNew(seed, nx, ny) {
+  const size = nx * ny, rnd = rnd32(seed * 104729 + 7)
+  const rd = { seed, nx, ny, size, u: new Float32Array(size).fill(1), v: new Float32Array(size), u2: new Float32Array(size), v2: new Float32Array(size),
+    feed: new Float32Array(size), kill: new Float32Array(size), nb: new Int32Array(size * 8), max: 1, steps: 0, pending: 0, rates: '' }
+  // Seeds: small squares of the second chemical, enough that the field fills fast.
+  for (let s = 0; s < 6 + Math.round(size / 300); s++) {
+    const cx = Math.floor(rnd() * nx), cy = Math.floor(rnd() * ny), r = 1 + Math.floor(rnd() * 3)
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const i = ((cy + dy + ny) % ny) * nx + ((cx + dx + nx) % nx)
+      rd.u[i] = 0.5; rd.v[i] = 0.25 + rnd() * 0.1
+    }
+  }
+  const offs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) offs.forEach(([dx, dy], k) => { rd.nb[(y * nx + x) * 8 + k] = ((y + dy + ny) % ny) * nx + ((x + dx + nx) % nx) })
+  return rd
+}
+
+// Feed and kill per cell: the Pattern dial, drifting across the sheet with its variety (a slow noise that wraps).
+function rdRates(rd, pattern, variety) {
+  const key = pattern + '|' + variety
+  if (rd.rates === key) return false
+  rd.rates = key
+  for (let i = 0; i < rd.size; i++) {
+    const x = i % rd.nx, y = (i - x) / rd.nx
+    const drift = 0.5 + 0.5 * noise(Math.cos(2 * Math.PI * x / rd.nx) * 1.2 + 4.1, Math.sin(2 * Math.PI * x / rd.nx) * 1.2 + y / rd.ny * 3, rd.seed * 0.71)
+    const [f, k] = rates(Math.max(-0.6, Math.min(2.2, pattern + variety * 1.6 * (drift - 0.5))))
+    rd.feed[i] = f; rd.kill[i] = k
+  }
+  return true
+}
+
+function rdStep(rd, n) {
+  const { size, nb, feed, kill } = rd
+  let { u, v, u2, v2 } = rd
+  for (let s = 0; s < n; s++) {
+    for (let i = 0; i < size; i++) {
+      const j = i * 8, ui = u[i], vi = v[i]
+      const lu = 0.2 * (u[nb[j]] + u[nb[j + 1]] + u[nb[j + 2]] + u[nb[j + 3]]) + 0.05 * (u[nb[j + 4]] + u[nb[j + 5]] + u[nb[j + 6]] + u[nb[j + 7]]) - ui
+      const lv = 0.2 * (v[nb[j]] + v[nb[j + 1]] + v[nb[j + 2]] + v[nb[j + 3]]) + 0.05 * (v[nb[j + 4]] + v[nb[j + 5]] + v[nb[j + 6]] + v[nb[j + 7]]) - vi
+      const uvv = ui * vi * vi
+      u2[i] = ui + lu - uvv + feed[i] * (1 - ui)
+      v2[i] = vi + 0.5 * lv + uvv - (feed[i] + kill[i]) * vi
+    }
+    const tu = u; u = u2; u2 = tu
+    const tv = v; v = v2; v2 = tv
+  }
+  Object.assign(rd, { u, v, u2, v2 })
+  rd.steps += n
+  // Read against its own peak, eased so the land does not flicker as the peak moves.
+  let max = 1e-6
+  for (let i = 0; i < size; i++) if (v[i] > max) max = v[i]
+  rd.max = rd.steps === n ? max : rd.max + (max - rd.max) * 0.3
+}
+
+// The field at a point in cell units, smoothly, wrapping, 0 to 1.
+function rdSample(rd, x, y) {
+  const { nx, ny, v } = rd
+  x = ((x % nx) + nx) % nx; y = ((y % ny) + ny) % ny
+  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, x1 = (x0 + 1) % nx, y1 = (y0 + 1) % ny
+  return Math.min(1, ((v[y0 * nx + x0] * (1 - fx) + v[y0 * nx + x1] * fx) * (1 - fy) + (v[y1 * nx + x0] * (1 - fx) + v[y1 * nx + x1] * fx) * fy) / rd.max)
+}
+// The field the land is read from, set by the drawing.
+let RD = null
+
 // ---- the picture: rows of land profiles over a field, drawn back to front ----
 const W = 1200, H = 630, M = 60
 
 // The land's value at a point: above 0 is land. Every input moves it continuously.
-// Seven waves for the pattern, their directions spread round the circle and each phase its own.
-const WAVES = Array.from({ length: 7 }, (_, k) => { const a = (k + 0.37 * Math.sin(k * 12.9898)) * Math.PI / 7; return [Math.cos(a), Math.sin(a), (k * 2.399) % (2 * Math.PI)] })
 function fieldAt(x, y, d, clear) {
   const s = d.size / 300, p = d.place * 0.37, t = d.time * 0.25
-  // Pattern, as the original's reaction-diffusion dial runs: dividing spots (below 0), spots (0), worms (0.5), coral
-  // labyrinth (1), holes (past 1). A reaction-diffusion pattern has one wavelength; so does a sum of waves of one
-  // length in many directions, the usual stand-in for a Turing pattern. Cut high, it leaves dots; cut near its
-  // middle, a winding labyrinth; between, worms. The cut is the Pattern dial, the waves drift with Place and Time,
-  // and a slow warp makes the stripes meander: every part of it smooth, so it morphs.
+  // The land is the reaction-diffusion field, read across the page through a warp as the original reads it,
+  // with a little of the noise mixed in; Place pans across the field, which wraps, so it slides without a seam.
   const n = fbm(x * s + p, y * s * 0.8 - p * 0.6, t, 4, d.rough)
-  const pl = d.pattern + d.mixing * 1.6 * 0.5 * noise(x / 500 + 17.3, y / 500 + 2.9, t * 0.2 + 33)
-  const lam = 680 / d.size, wx = x + d.warp * 30 * n, wy = y + d.warp * 30 * noise(x * s + 41.3, y * s * 0.8 + 7.7, t + 3)
-  let F = 0
-  for (let k = 0; k < WAVES.length; k++) { const [cx, cy, ph] = WAVES[k]; F += Math.cos((cx * wx + cy * wy) * 2 * Math.PI / lam + ph + p * 1.3 * (k + 1) + t * (k % 3 - 1)) }
-  F /= Math.sqrt(WAVES.length / 2)
-  const detail = 0.32 * (F - (1 - pl))
+  const wv = d.warp * 0.12 * W
+  const wx = x + wv * noise(x / 300 + 7.1, y / 300, t * 0.3 + 3), wy = y + wv * noise(x / 300 + 31.7, y / 300 + 7.3, t * 0.3 + 5)
+  const v = RD ? rdSample(RD, wx / W * RD.nx + d.place * 0.9, wy / H * RD.ny) : 0.5
+  const u = 0.8 * v + 0.2 * Math.min(1, Math.max(0, n * 2.2 + 0.5))
+  const detail = 1.4 * (u - 0.5)
   const blob = noise(x * s * 0.28 + 31.7 + p * 0.3, y * s * 0.28 + 7.1, t * 0.4 + 5)
   // Strung: the land drawn to the crests of a slow field, so islands line up in chains as archipelagos do
   // along a ridge under the sea; 0 leaves them clustered. Both are smooth, so the blend is too.
@@ -539,10 +613,20 @@ export default function draw({ canvas, theme, size, on, cursor }) {
   const t0 = Date.now()
 
   // The land is made again only when a dial that shapes it moves: a look or a sweep only repaints it.
-  const SHAPES = ['place', 'pattern', 'mixing', 'warp', 'land', 'size', 'chains', 'strung', 'rough', 'edges', 'rows', 'shallows', 'name', 'clearing', 'time']
-  let made = null
+  const SHAPES = ['place', 'pattern', 'mixing', 'scale', 'seed', 'warp', 'land', 'size', 'chains', 'strung', 'rough', 'edges', 'rows', 'shallows', 'name', 'clearing', 'time']
+  let made = null, rd = null
+  // The reaction-diffusion: started for the seed and grid, then stepped on each frame while it has steps to
+  // take (growing at first, settling after a Pattern change) or while Play runs.
+  function ensureRD() {
+    const nx = Math.round(40 + d.scale * 70), ny = Math.round(nx * H / W)
+    if (!rd || rd.seed !== d.seed || rd.nx !== nx) {
+      rd = rdNew(d.seed, nx, ny); rdRates(rd, d.pattern, d.mixing); rdStep(rd, 600); rd.pending = 1900
+    } else if (rdRates(rd, d.pattern, d.mixing)) rd.pending = Math.max(rd.pending, 1500)
+    RD = rd
+  }
   function picture() {
-    const key = SHAPES.map(k => d[k]).join('|')
+    ensureRD()
+    const key = SHAPES.map(k => d[k]).join('|') + '|' + rd.steps
     if (made?.key === key) return made
     const box = nameBox(ctx, d)
     made = { key, box, rows: rowsOf(d, box) }
@@ -594,9 +678,12 @@ export default function draw({ canvas, theme, size, on, cursor }) {
     const now = Date.now(), dt = Math.min(0.1, (now - last) / 1000)
     last = now
     if (d.play) d.time = +((d.time + dt * d.speed * 4) % 50).toFixed(3)
+    ensureRD()
+    if (rd.pending > 0) { const k = Math.min(rd.pending, 120); rdStep(rd, k); rd.pending -= k }
+    else if (d.play) rdStep(rd, Math.max(1, Math.round(d.speed * 80)))
     frame()
     took = Date.now() - now
-    if (d.play || d.sweep) changed()
+    if (d.play || d.sweep || rd.pending > 0) changed()
   }
   const hitAt = (x, y) => (x < 260 ? hits.find(h => x >= h.x0 && x <= h.x1 && y + scroll >= h.y0 && y + scroll <= h.y1) : undefined)
   const set = (h, x) => { d[h.dial.key] = snap(h.dial, h.dial.min + Math.max(0, Math.min(1, (x - h.track[0]) / (h.track[1] - h.track[0]))) * (h.dial.max - h.dial.min)) }
