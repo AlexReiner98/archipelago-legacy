@@ -86,7 +86,7 @@ const DIALS = [
   { key: 'sweepSeconds', label: 'Seconds a look', min: 1, max: 8, step: 0.5 },
 ]
 const START = {
-  look: 'oldChart', place: 15, pattern: 1, mixing: 0.45, warp: 1.39, land: 0.6, size: 4, chains: 0.5, strung: 0.4, rough: 0.15, edges: 1.3,
+  look: 'oldChart', place: 15, pattern: 1, mixing: 0.45, warp: 1.39, land: 0.6, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
   rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 2, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0, rugged: 1.63, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
   name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, sweepSeconds: 3,
 }
@@ -152,7 +152,7 @@ function clearingOf(box) {
   if (!box) return null
   return (x, y) => {
     const dx = Math.max(box.x0 - x, 0, x - box.x1), dy = Math.max(box.y0 - y, 0, y - box.y1)
-    return 1 - smooth01(Math.hypot(dx, dy) / 70)
+    return 1 - smooth01(Math.hypot(dx, dy) / 45)
   }
 }
 
@@ -164,7 +164,7 @@ function rowsOf(d, box) {
   for (let x = M; x <= W - M; x += step) xs.push(x)
   // Shallows, as the rebuild makes them: a shelf rising from 0 a little out to sea to 1 at the coast,
   // carried out along the row and fading as it goes, so the strips reach further across than down.
-  const Rr = 0.1 * d.shallows, ext = Math.max(1, Math.round(28 * d.shallows))
+  const Rr = 0.04 * d.shallows, ext = Math.max(1, Math.round(16 * d.shallows))
   const fs = []
   for (let r = 0; r < R; r++) fs.push(xs.map(x => fieldAt(x, M + (r + 0.5) * gap, d, clear)))
   // How far below each point the coast is, found where the field crosses 0 between rows, so it
