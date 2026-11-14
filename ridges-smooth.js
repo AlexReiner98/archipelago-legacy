@@ -446,6 +446,8 @@ function cloudsOf(d, rows, profiles) {
   return { made, lift: ell * hmax * (0.3 + 0.7 * p) }
 }
 
+// The clouds' colour, the same on every look and every page.
+const CLOUD = '#f4f1ea'
 const LOOK_ONLY = ['look', 'cycle', 'lineWeight', 'swell', 'bands', 'sweep', 'morph', 'cut', 'sweepSeconds', 'play', 'speed']
 // ---- painting ----
 // ink: the page's own ink, for what stands against the page (the name, the clouds' edges). There is no
@@ -539,7 +541,7 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }, ink) {
         }
       }
     }
-    // Clouds, as the rebuild draws them (its section 8.5): holes in the picture, floating at the height of the
+    // Clouds, as the rebuild draws them (its section 8.5): cloud white whatever the page, floating at the height of the
     // tallest land above this row's line, their tops stepped and lifted most at their hearts; each row's
     // clouds after its land, so the rows in front cover them.
     if (clouds) {
@@ -559,11 +561,10 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }, ink) {
         }
         ctx.lineTo(xb, base)
         ctx.closePath()
-        // A cloud is a hole in the picture: what is behind it shows through, whatever the page under it.
-        ctx.globalCompositeOperation = 'destination-out'
+        // A cloud is white on any page: a light page or a dark one, it reads as cloud, never as a hole.
+        ctx.fillStyle = CLOUD
         ctx.fill()
-        ctx.globalCompositeOperation = 'source-over'
-        if (lw > 0) { ctx.strokeStyle = ink; ctx.lineWidth = 0.6 * lw; ctx.stroke() }
+        if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = 0.6 * lw; ctx.stroke() }
       }
     }
   })
