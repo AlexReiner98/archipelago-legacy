@@ -41,6 +41,9 @@ const DIALS = [
   { key: 'look', kind: 'looks' },
   { head: 'Land' },
   { key: 'place', label: 'Place', min: 0, max: 100, step: 0.1 },
+  { key: 'pattern', label: 'Pattern', min: -0.3, max: 1.5, step: 0.01 },
+  { key: 'mixing', label: 'Pattern variety', min: 0, max: 1, step: 0.01 },
+  { key: 'warp', label: 'Warp', min: 0, max: 3, step: 0.01 },
   { key: 'land', label: 'Land', min: 0, max: 1, step: 0.01 },
   { key: 'size', label: 'Island size', min: 0.5, max: 4, step: 0.05 },
   { key: 'chains', label: 'Archipelagos', min: 0, max: 1.5, step: 0.01 },
@@ -55,6 +58,7 @@ const DIALS = [
   { key: 'soft', label: 'Soft tops', min: 0, max: 1, step: 0.01 },
   { key: 'taper', label: 'Front taper', min: 0.2, max: 4, step: 0.05 },
   { key: 'slope', label: 'Slope', min: 0.1, max: 2, step: 0.01 },
+  { key: 'rugged', label: 'Rugged', min: 0, max: 2, step: 0.01 },
   { key: 'variety', label: 'Slope variety', min: 0, max: 1, step: 0.01 },
   { key: 'terraces', label: 'Terraces', min: 0, max: 1, step: 0.01 },
   { key: 'foothills', label: 'Foothills', min: 0, max: 1, step: 0.01 },
@@ -82,8 +86,8 @@ const DIALS = [
   { key: 'sweepSeconds', label: 'Seconds a look', min: 1, max: 8, step: 0.5 },
 ]
 const START = {
-  look: 'oldChart', place: 15, land: 0.6, size: 4, chains: 0.5, strung: 0.4, rough: 0.15, edges: 1.3,
-  rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 0.8, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0.75, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
+  look: 'oldChart', place: 15, pattern: 1, mixing: 0.45, warp: 1.39, land: 0.6, size: 4, chains: 0.5, strung: 0.4, rough: 0.15, edges: 1.3,
+  rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 2, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0, rugged: 1.63, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
   name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, sweepSeconds: 3,
 }
 
@@ -115,9 +119,22 @@ const smooth01 = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
 const W = 1200, H = 630, M = 60
 
 // The land's value at a point: above 0 is land. Every input moves it continuously.
+// Seven waves for the pattern, their directions spread round the circle and each phase its own.
+const WAVES = Array.from({ length: 7 }, (_, k) => { const a = (k + 0.37 * Math.sin(k * 12.9898)) * Math.PI / 7; return [Math.cos(a), Math.sin(a), (k * 2.399) % (2 * Math.PI)] })
 function fieldAt(x, y, d, clear) {
   const s = d.size / 300, p = d.place * 0.37, t = d.time * 0.25
-  const detail = fbm(x * s + p, y * s * 0.8 - p * 0.6, t, 4, d.rough)
+  // Pattern, as the original's reaction-diffusion dial runs: dividing spots (below 0), spots (0), worms (0.5), coral
+  // labyrinth (1), holes (past 1). A reaction-diffusion pattern has one wavelength; so does a sum of waves of one
+  // length in many directions, the usual stand-in for a Turing pattern. Cut high, it leaves dots; cut near its
+  // middle, a winding labyrinth; between, worms. The cut is the Pattern dial, the waves drift with Place and Time,
+  // and a slow warp makes the stripes meander: every part of it smooth, so it morphs.
+  const n = fbm(x * s + p, y * s * 0.8 - p * 0.6, t, 4, d.rough)
+  const pl = d.pattern + d.mixing * 1.6 * 0.5 * noise(x / 500 + 17.3, y / 500 + 2.9, t * 0.2 + 33)
+  const lam = 680 / d.size, wx = x + d.warp * 30 * n, wy = y + d.warp * 30 * noise(x * s + 41.3, y * s * 0.8 + 7.7, t + 3)
+  let F = 0
+  for (let k = 0; k < WAVES.length; k++) { const [cx, cy, ph] = WAVES[k]; F += Math.cos((cx * wx + cy * wy) * 2 * Math.PI / lam + ph + p * 1.3 * (k + 1) + t * (k % 3 - 1)) }
+  F /= Math.sqrt(WAVES.length / 2)
+  const detail = 0.32 * (F - (1 - pl))
   const blob = noise(x * s * 0.28 + 31.7 + p * 0.3, y * s * 0.28 + 7.1, t * 0.4 + 5)
   // Strung: the land drawn to the crests of a slow field, so islands line up in chains as archipelagos do
   // along a ridge under the sea; 0 leaves them clustered. Both are smooth, so the blend is too.
@@ -198,16 +215,23 @@ const smoothBetween = (a, b, t) => smooth01((t - a) / (b - a))
 // tents no steeper than the slope, tapered at the coast; then terraced and split where it meets the sea.
 // Also the row's heights read across the shared columns, for the clouds.
 function hillsOf(d, row, r, xs, box) {
-  const peak = row.gap * d.height * 1.8, sp = 1 / (11 + 30 / d.size)
+  // Heights as the original makes them (its section 4): a tall target, 16 rows times Height, times a relief
+  // that lifts whole regions and sinks others; a quarter of it everywhere and the rest at rugged crests. It is
+  // far taller than a hill stands: the slope and the coast carve it, so the widest land climbs highest and
+  // the clouds gather there.
+  const T = row.gap * d.height * 16, sp = 1 / (11 + 30 / d.size), pk = d.peaks
   // Relief, as the rebuild's: a slow field that makes whole regions taller or lower, so one massif
   // stands over the rest; then each height is eased under the room it has, above the sheet's top
   // margin and under the name, as the rebuild's tanh does.
   const room = Math.max(1, row.y - M - row.gap), under = box && row.y > box.y1 ? Math.max(row.gap, row.y - box.y1 - row.gap) : Infinity
+  const n01 = n => Math.min(1, Math.max(0, 0.5 + 0.8 * n))
   const h = (v, px) => {
-    const mu = Math.max(0.15, 1 + 1.6 * d.relief * 0.75 * noise(px / 420 + d.place * 0.11, row.y / 420 + 4.4, d.time * 0.1 + 71))
-    let e = peak * mu * Math.pow(Math.min(1.6, Math.max(0, v) * 5), 0.8)
+    const mu = Math.max(0.15, 1 + 1.6 * d.relief * (1.5 * n01(noise(px / 420 + d.place * 0.11, row.y / 420 + 4.4, d.time * 0.1 + 71)) - 0.75))
+    const gam = n01(noise(px * sp + d.place * 0.37, row.y * sp * 1.3, d.time * 0.25 + 21)), pi = gam ** (1 + 2.5 * d.rugged)
+    let e = T * mu * (0.25 - 0.2 * pk + (0.75 + 0.2 * pk) * pi ** (1 + 0.3 * pk))
     e = room * Math.tanh(e / room)
-    return Number.isFinite(under) ? under * Math.tanh(e / under) : e
+    if (Number.isFinite(under)) e = under * Math.tanh(e / under)
+    return e * smooth01(Math.max(0, v) * 4)
   }
   const out = [], hs = new Float64Array(xs.length)
   for (const raw of row.land) {
@@ -216,17 +240,23 @@ function hillsOf(d, row, r, xs, box) {
     const P = raw.pts.map(([px], i) => {
       let s = 0, n2 = 0
       for (let j = Math.max(0, i - k); j <= Math.min(vs.length - 1, i + k); j++) { s += vs[j]; n2++ }
-      const n = 1 - Math.abs(noise(px * sp + d.place * 0.37, row.y * sp * 1.3, d.time * 0.25 + 21))
-      return h(s / n2, px) * (1 - d.peaks + d.peaks * Math.pow(n, 6))
+      return h(s / n2, px)
     })
     // Each summit spreads into a tent no steeper than the slope (the envelope, both ways); the slope
     // wanders along the row, steep here and nearly flat there, as the rebuild's walks climb in uneven
     // stretches; it is a smooth noise, so it moves without jumps.
     const xs2 = raw.pts.map(p => p[0]), E = P.slice()
-    const sl = xs2.map(px => d.slope * (1 - 0.85 * d.variety * (0.5 + 0.5 * noise(px * 0.07, r * 0.9 + 3.3, d.time * 0.25 + 51))))
+    // Some stretches climb not at all, as the original's walks rest a while (a share near 0.6 of Slope variety):
+    // flats, then a climb again, so a big island steps up in plateaus.
+    const sl = xs2.map(px => d.slope * (1 - 0.7 * d.variety * (0.5 + 0.5 * noise(px * 0.07, r * 0.9 + 3.3, d.time * 0.25 + 51)))
+      * smoothBetween(-0.45 * d.variety, -0.25 * d.variety, noise(px * 0.05, r * 0.6 + 8.1, d.time * 0.25 + 57)))
     for (let i = 1; i < E.length; i++) E[i] = Math.max(E[i], E[i - 1] - sl[i] * (xs2[i] - xs2[i - 1]))
     for (let i = E.length - 2; i >= 0; i--) E[i] = Math.max(E[i], E[i + 1] - sl[i] * (xs2[i + 1] - xs2[i]))
-    const all = xs2.map((px, i) => [px, Math.min(E[i], d.slope * Math.min(px - a, b - px), d.taper * raw.pts[i][2])])
+    // And the climb from each coast is walked with the same slopes, both ways, as the original's is.
+    const up = new Float64Array(xs2.length), down = new Float64Array(xs2.length)
+    for (let i = 1; i < xs2.length; i++) up[i] = up[i - 1] + sl[i] * (xs2[i] - xs2[i - 1])
+    for (let i = xs2.length - 2; i >= 0; i--) down[i] = down[i + 1] + sl[i] * (xs2[i + 1] - xs2[i])
+    const all = xs2.map((px, i) => [px, Math.min(E[i], up[i], down[i], d.taper * raw.pts[i][2])])
     // Soft: the tops eased a little, so a summit rounds off rather than ending in a needle.
     for (let pass = 0; pass < 2 && d.soft > 0; pass++) {
       const v0 = all.map(p => p[1])
@@ -336,7 +366,7 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
       // A hill's colour is read at its summit, so when two hills part or meet, the taller keeps its colour.
       const a = pts[0][0], b = pts.at(-1)[0], cx = pts.reduce((m, p) => (p[1] > m[1] ? p : m))[0]
       for (let band = 0; band < B; band++) {
-        const drop = band * Math.max(row.gap * 1.6, top * 0.28)
+        const drop = band * row.gap * 2
         if (band && top - drop < row.gap * 0.8) break
         ctx.beginPath()
         ctx.moveTo(a, row.y)
@@ -509,7 +539,7 @@ export default function draw({ canvas, theme, size, on, cursor }) {
   const t0 = Date.now()
 
   // The land is made again only when a dial that shapes it moves: a look or a sweep only repaints it.
-  const SHAPES = ['place', 'land', 'size', 'chains', 'strung', 'rough', 'edges', 'rows', 'shallows', 'name', 'clearing', 'time']
+  const SHAPES = ['place', 'pattern', 'mixing', 'warp', 'land', 'size', 'chains', 'strung', 'rough', 'edges', 'rows', 'shallows', 'name', 'clearing', 'time']
   let made = null
   function picture() {
     const key = SHAPES.map(k => d[k]).join('|')
