@@ -24,6 +24,7 @@ const LOOKS = [
 const lookOf = key => LOOKS.find(l => l.key === key) ?? LOOKS[0]
 // A land colour for a noise value in -1..1, each colour as likely as its weight. Noise bunches near 0,
 // so it is spread first; a smooth value gives the same colour until it crosses a step.
+const snowOf = look => look.snow ?? look.land.reduce((m, col) => (luma(col) > luma(m) ? col : m))
 function pick(look, n) {
   const ws = look.weights ?? look.land.map(() => 1), total = ws.reduce((a, b) => a + b, 0)
   let u = Math.min(0.9999, Math.max(0, 0.5 + 0.5 * Math.tanh(n * 2.2))) * total
@@ -48,6 +49,8 @@ const DIALS = [
   { key: 'rows', label: 'Rows', min: 30, max: 200, step: 1 },
   { key: 'height', label: 'Height', min: 0.2, max: 4, step: 0.05 },
   { key: 'peaks', label: 'Peaks', min: 0, max: 1, step: 0.01 },
+  { key: 'soft', label: 'Soft tops', min: 0, max: 1, step: 0.01 },
+  { key: 'snow', label: 'Snow line', min: 0.3, max: 2, step: 0.01 },
   { key: 'taper', label: 'Front taper', min: 0.2, max: 4, step: 0.05 },
   { key: 'slope', label: 'Slope', min: 0.1, max: 2, step: 0.01 },
   { key: 'bands', label: 'Bands', min: 1, max: 4, step: 1 },
@@ -67,7 +70,7 @@ const DIALS = [
 ]
 const START = {
   look: 'oldChart', place: 15, land: 0.55, size: 4, chains: 0.5, strung: 0.4, rough: 0.15, edges: 1.3,
-  rows: 165, height: 3, slope: 0.65, taper: 1.4, peaks: 0.88, bands: 2, shallows: 0.5, lineWeight: 0.7, swell: true,
+  rows: 165, height: 3, slope: 0.65, taper: 1.4, soft: 0.3, snow: 0.7, snowAt: 0.5, peaks: 0.88, bands: 2, shallows: 0.5, lineWeight: 0.7, swell: true,
   name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, sweepSeconds: 3,
 }
 
@@ -219,7 +222,12 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
       const xs2 = raw.pts.map(p => p[0]), E = P.slice()
       for (let i = 1; i < E.length; i++) E[i] = Math.max(E[i], E[i - 1] - d.slope * (xs2[i] - xs2[i - 1]))
       for (let i = E.length - 2; i >= 0; i--) E[i] = Math.max(E[i], E[i + 1] - d.slope * (xs2[i + 1] - xs2[i]))
-      const all = xs2.map((px, i) => [px, Math.min(E[i], d.slope * Math.min(px - a, b - px), d.taper * raw.pts[i][2])])
+      const all = xs2.map((px, i) => [px, Math.min(E[i], d.slope * Math.min(px - a, b - px), d.taper * raw.pts[i][2]), raw.pts[i][1]])
+      // Soft: the tops eased a little, so a summit rounds off rather than ending in a needle.
+      for (let pass = 0; pass < 2 && d.soft > 0; pass++) {
+        const v0 = all.map(p => p[1])
+        for (let i = 1; i < all.length - 1; i++) all[i][1] = v0[i] + d.soft * ((v0[i - 1] + v0[i] + v0[i + 1]) / 3 - v0[i])
+      }
       // Split where the profile meets the sea, so each hill takes a colour of its own.
       const hills = []
       let cur = null
@@ -230,7 +238,8 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
       if (pts.length < 2) continue
       const top = Math.max(...pts.map(p => p[1]))
       if (top < row.gap * 1.2) continue
-      const a = pts[0][0], b = pts.at(-1)[0], cx = (a + b) / 2
+      // A hill's colour is read at its summit, so when two hills part or meet, the taller keeps its colour.
+      const a = pts[0][0], b = pts.at(-1)[0], cx = pts.reduce((m, p) => (p[1] > m[1] ? p : m))[0]
       for (let band = 0; band < B; band++) {
         const drop = band * Math.max(row.gap * 1.6, top * 0.28)
         if (band && top - drop < row.gap * 0.8) break
@@ -251,6 +260,26 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
           }
           ctx.strokeStyle = look.ink; ctx.lineWidth = (band ? 0.8 : 1.2) * lw; ctx.stroke()
         }
+      }
+      // Snow: what rises above the snow line is the look's lightest colour, as the oracle's high peaks are.
+      // The snow line falls only where the land itself is high, so snow gathers on the highest island, not on every tip.
+      const high = Math.max(...pts.map(p => p[2] ?? 0)), line = peak * (d.snow + 6 * Math.max(0, d.snowAt - high))
+      if (d.snow < 2 && top > line + 0.5) {
+        ctx.beginPath()
+        let open = false
+        for (let i = 0; i < pts.length; i++) {
+          const [px, v] = pts[i]
+          if (v > line) {
+            if (!open) { const [qx, qv] = pts[i - 1] ?? pts[i]; const sx = qv < line ? qx + (line - qv) / (v - qv) * (px - qx) : px; ctx.moveTo(sx, row.y - line); open = true }
+            ctx.lineTo(px, row.y - v)
+          } else if (open) {
+            const [qx, qv] = pts[i - 1]; ctx.lineTo(qx + (qv - line) / (qv - v) * (px - qx), row.y - line); ctx.closePath(); open = false
+          }
+        }
+        if (open) { ctx.lineTo(pts.at(-1)[0], row.y - line); ctx.closePath() }
+        ctx.fillStyle = snowOf(look)
+        ctx.fill()
+        if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = 0.8 * lw; ctx.stroke() }
       }
       }
     }
