@@ -841,7 +841,7 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
     if (d.cut && !d.sweep && !d.morph && !cutTimer) { const per = d.sweepSeconds * 1000; cutTimer = setTimeout(() => { cutTimer = 0; changed() }, per - ((Date.now() - t0) % per) + 5) }
   }
   // Setups kept on the map: one local.smooth_setup item each, its title the name, its setup every dial.
-  const RUNNING = ['play', 'sweep', 'morph', 'cut']
+  // Every dial is kept, the running ones too (Play, the cut, the morph, the sweep), so a setup plays as it was saved.
   function heard() {
     SETUPS.length = 0
     for (const it of answer?.items ?? []) if (it.type === 'local.smooth_setup' && it.fields?.setup) SETUPS.push({ id: it.id, title: it.title, setup: it.fields.setup })
@@ -849,7 +849,7 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
   heard()
   async function save() {
     if (!change) { SETUPS.note = 'Saving needs the map'; return changed() }
-    const setup = Object.fromEntries(Object.entries(d).filter(([k]) => !RUNNING.includes(k)))
+    const setup = { ...d, cycle: [...(d.cycle ?? [])] }
     const at = new Date(), title = 'Setup ' + at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
     SETUPS.note = 'Saving…'; changed()
     const done = await change([{ op: 'create', type: 'local.smooth_setup', title, props: { setup } }], 'Saved a Ridges, smooth setup')
@@ -857,7 +857,7 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
     if (!done?.error && done?.status !== 'proposed') { SETUPS.push({ id: 'new', title, setup }) }
     changed()
   }
-  function load(s) { Object.assign(d, s.setup); SETUPS.note = 'Loaded ' + s.title }
+  function load(s) { Object.assign(d, START, s.setup, { cycle: [...(s.setup.cycle ?? [])] }); SETUPS.note = 'Loaded ' + s.title }
   const hitAt = (x, y) => (x < 260 ? hits.find(h => x >= h.x0 && x <= h.x1 && y + scroll >= h.y0 && y + scroll <= h.y1) : undefined)
   const set = (h, x) => { d[h.dial.key] = snap(h.dial, h.dial.min + Math.max(0, Math.min(1, (x - h.track[0]) / (h.track[1] - h.track[0]))) * (h.dial.max - h.dial.min)) }
 
