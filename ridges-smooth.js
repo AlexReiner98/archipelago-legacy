@@ -59,7 +59,7 @@ const DIALS = [
   { key: 'relief', label: 'Relief', min: 0, max: 4, step: 0.01 },
   { key: 'soft', label: 'Soft tops', min: 0, max: 1, step: 0.01 },
   { key: 'taper', label: 'Front taper', min: 0, max: 10, step: 0.05 },
-  { key: 'slope', label: 'Slope', min: 0.02, max: 5, step: 0.01 },
+  { key: 'slope', label: 'Max slope', min: 0.02, max: 5, step: 0.01 },
   { key: 'rugged', label: 'Rugged', min: 0, max: 4, step: 0.01 },
   { key: 'variety', label: 'Slope variety', min: 0, max: 1.4, step: 0.01 },
   { key: 'terraces', label: 'Terraces', min: 0, max: 1.5, step: 0.01 },
@@ -85,12 +85,13 @@ const DIALS = [
   { key: 'speed', label: 'Speed', min: 0.01, max: 4, step: 0.01 },
   { head: 'Sweep' },
   { key: 'sweep', label: 'Sweep between looks', kind: 'check' },
+  { key: 'cut', label: 'Cut between looks', kind: 'check' },
   { key: 'sweepSeconds', label: 'Seconds a look', min: 0.5, max: 20, step: 0.5 },
 ]
 const START = {
   look: 'oldChart', place: 15, pattern: 1, mixing: 0.45, scale: 0.75, seed: 15, warp: 1.39, land: 0.45, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
   rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 2, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0, rugged: 1.63, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
-  name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, sweepSeconds: 3,
+  name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, cut: false, sweepSeconds: 3,
 }
 
 // ---- smooth noise in three dimensions: value noise on a hashed lattice, quintic between ----
@@ -286,6 +287,12 @@ function runs(xs, f, level, down) {
 }
 
 const smoothBetween = (a, b, t) => smooth01((t - a) / (b - a))
+// A profile [[x, h], ...] cut so it never rises or falls faster than s: each point no higher than its
+// neighbour plus s times the distance, walked forward and back.
+function capSlope(pts, s, get = p => p[1], put = (p, v) => { p[1] = v }) {
+  for (let i = 1; i < pts.length; i++) put(pts[i], Math.min(get(pts[i]), get(pts[i - 1]) + s * (pts[i][0] - pts[i - 1][0])))
+  for (let i = pts.length - 2; i >= 0; i--) put(pts[i], Math.min(get(pts[i]), get(pts[i + 1]) + s * (pts[i + 1][0] - pts[i][0])))
+}
 
 // One row's hills: each run of land a ridge whose summits come from a ridged noise and spread into
 // tents no steeper than the slope, tapered at the coast; then terraced and split where it meets the sea.
@@ -344,6 +351,9 @@ function hillsOf(d, row, r, xs, box) {
       const tau = row.gap * 2
       for (const p of all) { const q = p[1] / tau, kk = Math.floor(q); p[1] += d.terraces * (tau * (kk + smooth01(q - kk)) - p[1]) }
     }
+    // The slope is a maximum angle, and it holds last: after the taper, the soft tops and the terraces, the
+    // skyline is walked both ways and cut wherever it climbs faster than the Slope dial allows.
+    capSlope(all, d.slope)
     // The heights on the shared columns (the run's own points sit on them, but for its two ends).
     for (const [px, v] of all) { const i = Math.round((px - xs[0]) / (xs[1] - xs[0])); if (i >= 0 && i < hs.length && Math.abs(xs[i] - px) < 0.01) hs[i] = Math.max(hs[i], v) }
     // Split where the profile meets the sea, so each hill takes a colour of its own.
@@ -399,7 +409,7 @@ function cloudsOf(d, rows, profiles) {
   return { made, lift: ell * hmax * (0.3 + 0.7 * p) }
 }
 
-const LOOK_ONLY = ['look', 'lineWeight', 'swell', 'bands', 'sweep', 'sweepSeconds', 'play', 'speed']
+const LOOK_ONLY = ['look', 'lineWeight', 'swell', 'bands', 'sweep', 'cut', 'sweepSeconds', 'play', 'speed']
 // ---- painting ----
 function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
   const light = luma(look.ground) > 140
@@ -470,8 +480,8 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
           return Math.min(v - 0.6, top * 0.7 * Math.pow(smooth01((q - 0.35 + 0.25 * d.foothills) / 0.35), 0.5))
         })
         // Their sides climb no faster than a hill's, so a mound swells out of the slope, never a wall.
-        for (let i = 1; i < fh.length; i++) fh[i] = Math.min(fh[i], fh[i - 1] + 2.2 * d.slope * (pts[i][0] - pts[i - 1][0]))
-        for (let i = fh.length - 2; i >= 0; i--) fh[i] = Math.min(fh[i], fh[i + 1] + 2.2 * d.slope * (pts[i + 1][0] - pts[i][0]))
+        for (let i = 1; i < fh.length; i++) fh[i] = Math.min(fh[i], fh[i - 1] + d.slope * (pts[i][0] - pts[i - 1][0]))
+        for (let i = fh.length - 2; i >= 0; i--) fh[i] = Math.min(fh[i], fh[i + 1] + d.slope * (pts[i + 1][0] - pts[i][0]))
         let s = -1
         for (let i = 0; i <= pts.length; i++) {
           const on = i < pts.length && fh[i] > 0.5
@@ -646,11 +656,14 @@ export default function draw({ canvas, theme, size, on, cursor }) {
     const k = Math.max(0.01, Math.min(roomW / W, roomH / H, 1))
     area = { x: 260 + 20 + (roomW - W * k) / 2, y: 20 + (roomH - H * k) / 2, k }
     const p = picture()
-    if (!d.sweep) paintPicture(ctx, d, lookOf(d.look), p.rows, p.box, area)
+    // The order the looks come round in: this one first, then the rest.
+    const order = [d.look, ...LOOKS.map(l => l.key).filter(k2 => k2 !== d.look)], per = d.sweepSeconds * 1000
+    if (!d.sweep && !d.cut) paintPicture(ctx, d, lookOf(d.look), p.rows, p.box, area)
+    // Cut: straight from one look to the next, no line, each held as long as Seconds a look.
+    else if (!d.sweep) paintPicture(ctx, d, lookOf(order[Math.floor((Date.now() - t0) / per) % order.length]), p.rows, p.box, area)
     else {
       // The sweep: this look, then the next behind a line crossing down or across, turn about.
-      const order = [d.look, ...LOOKS.map(l => l.key).filter(k2 => k2 !== d.look)]
-      const per = d.sweepSeconds * 1000, at = (Date.now() - t0) % (order.length * per)
+      const at = (Date.now() - t0) % (order.length * per)
       const i = Math.floor(at / per), u = smooth01(((at - i * per) / per - 0.55) / 0.45)
       const now = lookOf(order[i]), next = lookOf(order[(i + 1) % order.length]), down = i % 2 === 0
       paintPicture(ctx, d, now, p.rows, p.box, area)
@@ -688,6 +701,8 @@ export default function draw({ canvas, theme, size, on, cursor }) {
     frame()
     took = Date.now() - now
     if (d.play || d.sweep || rd.pending > 0) changed()
+    // Cutting alone needs a frame only when the look changes: wait for the next cut, not every tick.
+    else if (d.cut && !queued) { const per = d.sweepSeconds * 1000; queued = true; timer = setTimeout(loop, per - ((Date.now() - t0) % per) + 5) }
   }
   const hitAt = (x, y) => (x < 260 ? hits.find(h => x >= h.x0 && x <= h.x1 && y + scroll >= h.y0 && y + scroll <= h.y1) : undefined)
   const set = (h, x) => { d[h.dial.key] = snap(h.dial, h.dial.min + Math.max(0, Math.min(1, (x - h.track[0]) / (h.track[1] - h.track[0]))) * (h.dial.max - h.dial.min)) }
