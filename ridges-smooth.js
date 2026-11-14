@@ -40,52 +40,52 @@ const DIALS = [
   { head: 'Look' },
   { key: 'look', kind: 'looks' },
   { head: 'Land' },
-  { key: 'place', label: 'Place', min: 0, max: 100, step: 0.1 },
-  { key: 'pattern', label: 'Pattern', min: -0.3, max: 1.5, step: 0.01 },
-  { key: 'mixing', label: 'Pattern variety', min: 0, max: 1, step: 0.01 },
-  { key: 'scale', label: 'Scale', min: 0, max: 1, step: 0.01 },
-  { key: 'seed', label: 'Seed', min: 1, max: 40, step: 1 },
-  { key: 'warp', label: 'Warp', min: 0, max: 3, step: 0.01 },
-  { key: 'land', label: 'Land', min: 0, max: 1, step: 0.01 },
-  { key: 'size', label: 'Island size', min: 0.5, max: 4, step: 0.05 },
-  { key: 'chains', label: 'Archipelagos', min: 0, max: 1.5, step: 0.01 },
+  { key: 'place', label: 'Place', min: 0, max: 1000, step: 0.1 },
+  { key: 'pattern', label: 'Pattern', min: -1.5, max: 3, step: 0.01 },
+  { key: 'mixing', label: 'Pattern variety', min: 0, max: 3, step: 0.01 },
+  { key: 'scale', label: 'Scale', min: 0, max: 2, step: 0.01 },
+  { key: 'seed', label: 'Seed', min: 1, max: 999, step: 1 },
+  { key: 'warp', label: 'Warp', min: 0, max: 6, step: 0.01 },
+  { key: 'land', label: 'Land', min: -0.5, max: 1.5, step: 0.01 },
+  { key: 'size', label: 'Island size', min: 0.1, max: 12, step: 0.05 },
+  { key: 'chains', label: 'Archipelagos', min: 0, max: 4, step: 0.01 },
   { key: 'strung', label: 'Strung', min: 0, max: 1, step: 0.01 },
   { key: 'rough', label: 'Rough coasts', min: 0, max: 1, step: 0.01 },
-  { key: 'edges', label: 'Edges', min: 0, max: 2, step: 0.01 },
+  { key: 'edges', label: 'Edges', min: 0, max: 4, step: 0.01 },
   { head: 'Rows' },
-  { key: 'rows', label: 'Rows', min: 30, max: 200, step: 1 },
-  { key: 'height', label: 'Height', min: 0.2, max: 4, step: 0.05 },
-  { key: 'peaks', label: 'Peaks', min: 0, max: 1, step: 0.01 },
-  { key: 'relief', label: 'Relief', min: 0, max: 2, step: 0.01 },
+  { key: 'rows', label: 'Rows', min: 5, max: 400, step: 1 },
+  { key: 'height', label: 'Height', min: 0, max: 10, step: 0.05 },
+  { key: 'peaks', label: 'Peaks', min: 0, max: 2, step: 0.01 },
+  { key: 'relief', label: 'Relief', min: 0, max: 4, step: 0.01 },
   { key: 'soft', label: 'Soft tops', min: 0, max: 1, step: 0.01 },
-  { key: 'taper', label: 'Front taper', min: 0.2, max: 4, step: 0.05 },
-  { key: 'slope', label: 'Slope', min: 0.1, max: 2, step: 0.01 },
-  { key: 'rugged', label: 'Rugged', min: 0, max: 2, step: 0.01 },
-  { key: 'variety', label: 'Slope variety', min: 0, max: 1, step: 0.01 },
-  { key: 'terraces', label: 'Terraces', min: 0, max: 1, step: 0.01 },
-  { key: 'foothills', label: 'Foothills', min: 0, max: 1, step: 0.01 },
-  { key: 'bands', label: 'Bands', min: 1, max: 4, step: 1 },
-  { key: 'shallows', label: 'Shallows reach', min: 0, max: 1, step: 0.01 },
-  { key: 'lineWeight', label: 'Line weight', min: 0, max: 3, step: 0.05 },
+  { key: 'taper', label: 'Front taper', min: 0, max: 10, step: 0.05 },
+  { key: 'slope', label: 'Slope', min: 0.02, max: 5, step: 0.01 },
+  { key: 'rugged', label: 'Rugged', min: 0, max: 4, step: 0.01 },
+  { key: 'variety', label: 'Slope variety', min: 0, max: 1.4, step: 0.01 },
+  { key: 'terraces', label: 'Terraces', min: 0, max: 1.5, step: 0.01 },
+  { key: 'foothills', label: 'Foothills', min: 0, max: 2, step: 0.01 },
+  { key: 'bands', label: 'Bands', min: 1, max: 8, step: 1 },
+  { key: 'shallows', label: 'Shallows reach', min: 0, max: 3, step: 0.01 },
+  { key: 'lineWeight', label: 'Line weight', min: 0, max: 6, step: 0.05 },
   { key: 'swell', label: 'Shallows', kind: 'check' },
   { head: 'Clouds' },
-  { key: 'clouds', label: 'Clouds', min: 0, max: 1, step: 0.01 },
-  { key: 'cloudSize', label: 'Cloud size', min: 0.2, max: 2, step: 0.01 },
-  { key: 'wind', label: 'Wind', min: 0, max: 3, step: 0.01 },
+  { key: 'clouds', label: 'Clouds', min: 0, max: 1.15, step: 0.01 },
+  { key: 'cloudSize', label: 'Cloud size', min: 0.1, max: 4, step: 0.01 },
+  { key: 'wind', label: 'Wind', min: 0, max: 6, step: 0.01 },
   { key: 'windDir', label: 'Wind direction', min: 0, max: 360, step: 1 },
-  { key: 'heart', label: 'Heart', min: 0, max: 4, step: 0.01 },
-  { key: 'tips', label: 'Tips', min: 0, max: 1, step: 0.01 },
+  { key: 'heart', label: 'Heart', min: 0, max: 8, step: 0.01 },
+  { key: 'tips', label: 'Tips', min: 0, max: 3, step: 0.01 },
   { key: 'fromPeaks', label: 'From peaks', min: 0, max: 1, step: 0.01 },
   { head: 'Name' },
   { key: 'name', label: 'Name', kind: 'check' },
-  { key: 'clearing', label: 'Clearing', min: 0, max: 2, step: 0.01 },
+  { key: 'clearing', label: 'Clearing', min: 0, max: 4, step: 0.01 },
   { head: 'Morph' },
-  { key: 'time', label: 'Time', min: 0, max: 50, step: 0.01 },
+  { key: 'time', label: 'Time', min: 0, max: 200, step: 0.01 },
   { key: 'play', label: 'Play', kind: 'check' },
-  { key: 'speed', label: 'Speed', min: 0.02, max: 1, step: 0.01 },
+  { key: 'speed', label: 'Speed', min: 0.01, max: 4, step: 0.01 },
   { head: 'Sweep' },
   { key: 'sweep', label: 'Sweep between looks', kind: 'check' },
-  { key: 'sweepSeconds', label: 'Seconds a look', min: 1, max: 8, step: 0.5 },
+  { key: 'sweepSeconds', label: 'Seconds a look', min: 0.5, max: 20, step: 0.5 },
 ]
 const START = {
   look: 'oldChart', place: 15, pattern: 1, mixing: 0.45, scale: 0.75, seed: 15, warp: 1.39, land: 0.45, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
@@ -156,7 +156,7 @@ function rdRates(rd, pattern, variety) {
   for (let i = 0; i < rd.size; i++) {
     const x = i % rd.nx, y = (i - x) / rd.nx
     const drift = 0.5 + 0.5 * noise(Math.cos(2 * Math.PI * x / rd.nx) * 1.2 + 4.1, Math.sin(2 * Math.PI * x / rd.nx) * 1.2 + y / rd.ny * 3, rd.seed * 0.71)
-    const [f, k] = rates(Math.max(-0.6, Math.min(2.2, pattern + variety * 1.6 * (drift - 0.5))))
+    const [f, k] = rates(Math.max(-1.5, Math.min(3, pattern + variety * 1.6 * (drift - 0.5))))
     rd.feed[i] = f; rd.kill[i] = k
   }
   return true
@@ -182,6 +182,8 @@ function rdStep(rd, n) {
   // Read against its own peak, eased so the land does not flicker as the peak moves.
   let max = 1e-6
   for (let i = 0; i < size; i++) if (v[i] > max) max = v[i]
+  // Never below a floor: a reaction that dies out reads as open sea, not as its last traces magnified.
+  max = Math.max(0.05, max)
   rd.max = rd.steps === n ? max : rd.max + (max - rd.max) * 0.3
 }
 
@@ -617,10 +619,12 @@ export default function draw({ canvas, theme, size, on, cursor }) {
   let made = null, rd = null
   // The reaction-diffusion: started for the seed and grid, then stepped on each frame while it has steps to
   // take (growing at first, settling after a Pattern change) or while Play runs.
+  // A finer grid takes longer a step: as many steps a frame as keep a frame near 20 ms of reaction.
+  const per = r => Math.min(1, 4416 / r.size)
   function ensureRD() {
     const nx = Math.round(40 + d.scale * 70), ny = Math.round(nx * H / W)
     if (!rd || rd.seed !== d.seed || rd.nx !== nx) {
-      rd = rdNew(d.seed, nx, ny); rdRates(rd, d.pattern, d.mixing); rdStep(rd, 600); rd.pending = 1900
+      rd = rdNew(d.seed, nx, ny); rdRates(rd, d.pattern, d.mixing); rdStep(rd, Math.round(600 * per(rd))); rd.pending = 1900
     } else if (rdRates(rd, d.pattern, d.mixing)) rd.pending = Math.max(rd.pending, 1500)
     RD = rd
   }
@@ -679,8 +683,8 @@ export default function draw({ canvas, theme, size, on, cursor }) {
     last = now
     if (d.play) d.time = +((d.time + dt * d.speed * 4) % 50).toFixed(3)
     ensureRD()
-    if (rd.pending > 0) { const k = Math.min(rd.pending, 120); rdStep(rd, k); rd.pending -= k }
-    else if (d.play) rdStep(rd, Math.max(1, Math.round(d.speed * 80)))
+    if (rd.pending > 0) { const k = Math.min(rd.pending, Math.max(10, Math.round(120 * per(rd)))); rdStep(rd, k); rd.pending -= k }
+    else if (d.play) rdStep(rd, Math.max(1, Math.round(d.speed * 80 * per(rd))))
     frame()
     took = Date.now() - now
     if (d.play || d.sweep || rd.pending > 0) changed()
