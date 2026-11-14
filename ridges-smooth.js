@@ -7,7 +7,9 @@
 // ---- looks: each palette's land colours run from the lowest band to the peaks ----
 const LOOKS = [
   { key: 'oldChart', name: 'Old chart', paper: '#efe3c4', ink: '#3b2a1a', ground: '#e8d9b5',
-    land: ['#7a5a3a', '#a88f5c', '#b5734a', '#8f9a63', '#c9a55c', '#dcc79a', '#ead9b0'], water: ['#a3b8ae', '#c4cfbd'] },
+    // As the rebuild paints Old chart, colour for colour, weighted by how much of it shows.
+    land: ['#d6a434', '#e6cf9c', '#676d23', '#f5e4bb', '#c16420', '#ae8b3d', '#d8826b', '#8c9a49', '#784c19'],
+    weights: [12, 10.6, 9.3, 7.5, 7.1, 6.4, 5.8, 4.6, 3.3], water: ['#5e716c', '#bccdc8'] },
   { key: 'polarSurvey', name: 'Polar survey', paper: '#f7f9fa', ink: '#1c2a33', ground: '#eef2f4',
     land: ['#3e4c55', '#6f8794', '#a9c2cf', '#d5e2e9', '#f7f9fa'], water: ['#7fd0e0', '#cdeef3'] },
   { key: 'seaChart', name: 'Modern sea chart', paper: '#ffffff', ink: '#111111', ground: '#ffffff',
@@ -20,6 +22,14 @@ const LOOKS = [
     land: ['#3b2a6b', '#2c5f9e', '#1f9aa8', '#4cc38a', '#c7e34d', '#f2c14e'], water: ['#0e2a52', '#1c4880'] },
 ]
 const lookOf = key => LOOKS.find(l => l.key === key) ?? LOOKS[0]
+// A land colour for a noise value in -1..1, each colour as likely as its weight. Noise bunches near 0,
+// so it is spread first; a smooth value gives the same colour until it crosses a step.
+function pick(look, n) {
+  const ws = look.weights ?? look.land.map(() => 1), total = ws.reduce((a, b) => a + b, 0)
+  let u = Math.min(0.9999, Math.max(0, 0.5 + 0.5 * Math.tanh(n * 2.2))) * total
+  for (let i = 0; i < ws.length; i++) { u -= ws[i]; if (u < 0) return look.land[i] }
+  return look.land.at(-1)
+}
 const luma = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) }
 
 // ---- the dials, as data: every one a number or a tick that moves the picture continuously ----
@@ -37,8 +47,11 @@ const DIALS = [
   { head: 'Rows' },
   { key: 'rows', label: 'Rows', min: 30, max: 200, step: 1 },
   { key: 'height', label: 'Height', min: 0.2, max: 4, step: 0.05 },
-  { key: 'bands', label: 'Bands', min: 2, max: 24, step: 1 },
-  { key: 'shallows', label: 'Shallows', min: 0, max: 1, step: 0.01 },
+  { key: 'peaks', label: 'Peaks', min: 0, max: 1, step: 0.01 },
+  { key: 'taper', label: 'Front taper', min: 0.2, max: 4, step: 0.05 },
+  { key: 'slope', label: 'Slope', min: 0.1, max: 2, step: 0.01 },
+  { key: 'bands', label: 'Bands', min: 1, max: 4, step: 1 },
+  { key: 'shallows', label: 'Swell reach', min: 0, max: 1, step: 0.01 },
   { key: 'lineWeight', label: 'Line weight', min: 0, max: 3, step: 0.05 },
   { key: 'swell', label: 'Swell lines', kind: 'check' },
   { head: 'Name' },
@@ -53,8 +66,8 @@ const DIALS = [
   { key: 'sweepSeconds', label: 'Seconds a look', min: 1, max: 8, step: 0.5 },
 ]
 const START = {
-  look: 'oldChart', place: 15, land: 0.45, size: 4, chains: 0.5, strung: 0.4, rough: 0.15, edges: 1.3,
-  rows: 140, height: 3.3, bands: 6, shallows: 0.3, lineWeight: 0.7, swell: true,
+  look: 'oldChart', place: 15, land: 0.55, size: 4, chains: 0.5, strung: 0.4, rough: 0.15, edges: 1.3,
+  rows: 165, height: 3, slope: 0.65, taper: 1.4, peaks: 0.88, bands: 2, shallows: 0.5, lineWeight: 0.7, swell: true,
   name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, sweepSeconds: 3,
 }
 
@@ -88,7 +101,7 @@ const W = 1200, H = 630, M = 50
 // The land's value at a point: above 0 is land. Every input moves it continuously.
 function fieldAt(x, y, d, clear) {
   const s = d.size / 300, p = d.place * 0.37, t = d.time * 0.25
-  const detail = fbm(x * s + p, y * s - p * 0.6, t, 4, d.rough)
+  const detail = fbm(x * s + p, y * s * 0.8 - p * 0.6, t, 4, d.rough)
   const blob = noise(x * s * 0.28 + 31.7 + p * 0.3, y * s * 0.28 + 7.1, t * 0.4 + 5)
   // Strung: the land drawn to the crests of a slow field, so islands line up in chains as archipelagos do
   // along a ridge under the sea; 0 leaves them clustered. Both are smooth, so the blend is too.
@@ -115,24 +128,36 @@ function rowsOf(d, box) {
   const R = Math.round(d.rows), gap = (H - 2 * M) / R, step = 3, clear = d.name ? clearingOf(box) : null
   const xs = []
   for (let x = M; x <= W - M; x += step) xs.push(x)
-  const sh = 0.18 * d.shallows
+  const reach = 0.05 * d.shallows
+  const fs = []
+  for (let r = 0; r < R; r++) fs.push(xs.map(x => fieldAt(x, M + (r + 0.5) * gap, d, clear)))
+  // How far below each point the coast is, found where the field crosses 0 between rows, so it
+  // moves continuously: the rows near an island's front edge rise less, and the island tapers to the sea.
+  const DEEP = 12
   const rows = []
   for (let r = 0; r < R; r++) {
-    const y = M + (r + 0.5) * gap
-    const f = xs.map(x => fieldAt(x, y, d, clear))
-    rows.push({ y, gap, land: runs(xs, f, 0), shallow: sh > 0 ? runs(xs, f.map(v => v + sh), 0) : [], near: runs(xs, f.map(v => v + 0.32), 0) })
+    const f = fs[r], down = f.map((v, i) => {
+      let prev = v
+      for (let j = 1; j <= DEEP; j++) {
+        const nv = r + j < R ? fs[r + j][i] : -1
+        if (nv <= 0) return (j - 1 + prev / (prev - nv)) * gap
+        prev = nv
+      }
+      return DEEP * gap
+    })
+    rows.push({ y: M + (r + 0.5) * gap, gap, land: runs(xs, f, 0, down), near: reach > 0 ? runs(xs, f.map(v => v + reach), 0) : [] })
   }
   return rows
 }
-function runs(xs, f, level) {
+function runs(xs, f, level, down) {
   const out = []
   let cur = null
   const cross = i => xs[i - 1] + (level - f[i - 1]) / (f[i] - f[i - 1]) * (xs[i] - xs[i - 1])
   for (let i = 0; i < xs.length; i++) {
     const on = f[i] > level
-    if (on && !cur) cur = { pts: i ? [[cross(i), 0]] : [[xs[0], f[0]]] }
-    if (on) cur.pts.push([xs[i], f[i]])
-    if (!on && cur) { cur.pts.push([cross(i), 0]); out.push(cur); cur = null }
+    if (on && !cur) cur = { pts: i ? [[cross(i), 0, 0]] : [[xs[0], f[0], down?.[0] ?? 0]] }
+    if (on) cur.pts.push([xs[i], f[i], down?.[i] ?? 0])
+    if (!on && cur) { cur.pts.push([cross(i), 0, 0]); out.push(cur); cur = null }
   }
   if (cur) out.push(cur)
   return out
@@ -148,52 +173,85 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
   ctx.fillStyle = look.ground
   ctx.fillRect(0, 0, W, H)
   ctx.lineJoin = 'round'
-  const lw = d.lineWeight, B = Math.round(d.bands), L = look.land
+  const lw = d.lineWeight, B = Math.round(d.bands)
   rows.forEach((row, r) => {
-    const peak = row.gap * d.height * 6
-    // The swell: lines along the row only near land, so the water hugs the coast as on the oracle.
+    const peak = row.gap * d.height * 2.3
+    // The swell: a thin banded strip along the row near land, broken here and there, as on the oracle.
     if (d.swell) {
-      ctx.strokeStyle = (light ? look.ink : look.paper) + (light ? '2e' : '4d')
-      ctx.lineWidth = 0.6
-      ctx.beginPath()
-      for (const run of row.near) { ctx.moveTo(run.pts[0][0], row.y); ctx.lineTo(run.pts.at(-1)[0], row.y) }
-      ctx.stroke()
-    }
-    for (const run of row.shallow) {
-      ctx.beginPath()
-      ctx.moveTo(run.pts[0][0], row.y)
-      for (const [px, v] of run.pts) ctx.lineTo(px, row.y - Math.min(v, 0.12) * row.gap * 4)
-      ctx.lineTo(run.pts.at(-1)[0], row.y)
-      ctx.closePath()
+      const sw = row.gap * 0.36
       ctx.fillStyle = look.water[1]
-      ctx.fill()
-      if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = 0.5 * lw; ctx.stroke() }
+      ctx.strokeStyle = look.water[0]
+      ctx.lineWidth = 0.6
+      // Each strip reaches well out along the row, further than across it, as the oracle's swell does;
+      // how far wanders with a smooth noise, and strips that meet become one.
+      const strips = []
+      for (const run of row.near) {
+        const a0 = run.pts[0][0], b0 = run.pts.at(-1)[0], ext = d.shallows * 110
+        const a = Math.max(M, a0 - ext * (0.5 + 0.5 * noise(a0 * 0.02, r * 0.3, 8.8))), b = Math.min(W - M, b0 + ext * (0.5 + 0.5 * noise(b0 * 0.02, r * 0.3, 9.9)))
+        if (strips.length && a <= strips.at(-1)[1]) strips.at(-1)[1] = Math.max(strips.at(-1)[1], b)
+        else strips.push([a, b])
+      }
+      for (const [a, b] of strips) {
+        let x0 = a
+        // Breaks where a slow noise along the row dips: smooth, so they slide as the land moves.
+        for (let x = a; x <= b; x += 4) {
+          const gapHere = noise(x * 0.045, r * 0.61, 2.2) > 0.55
+          if ((gapHere || x + 4 > b) && x - x0 > 3) { ctx.beginPath(); ctx.rect(x0, row.y - sw, Math.min(x, b) - x0, sw); ctx.fill(); ctx.stroke() }
+          if (gapHere) x0 = x + 4
+        }
+      }
     }
-    // Strata: bands of one thickness up each ridge, the palette cycled from a colour each row picks,
-    // so neighbouring rows differ as on the oracle; a tall peak ends in the palette's lightest, a cap.
-    const bandH = peak / B, from = Math.floor((noise(r * 0.37, 3.1, 7.7) + 1) * 0.5 * L.length * 3)
-    const h = v => peak * Math.pow(Math.max(0, v) * 3.2, 1.3)
+    // The land: each run a ridge whose sides rise no steeper than the slope from the coast, so a small island
+    // is a pointed tent and a large one follows the field; filled in one colour, with a second band inside.
+    const sp = 1 / (18 + 48 / d.size)
+    const h = v => peak * Math.pow(Math.min(1.6, Math.max(0, v) * 5), 0.8)
     for (const raw of row.land) {
-      // The height is the land's value eased along the row, so each island rises as one dome, not a comb of spikes;
-      // the ends keep 0 so the coast stays where the field puts it.
-      const k = 6, vs = raw.pts.map(([, v]) => v)
-      const pts = raw.pts.map(([px], i) => {
+      const a = raw.pts[0][0], b = raw.pts.at(-1)[0], vs = raw.pts.map(([, v]) => v), k = 2
+      // Summits: the land's height times a ridged noise (1 - |n|) raised high, so it spikes at a few crests.
+      const P = raw.pts.map(([px], i) => {
         let s = 0, n2 = 0
         for (let j = Math.max(0, i - k); j <= Math.min(vs.length - 1, i + k); j++) { s += vs[j]; n2++ }
-        return [px, i === 0 || i === vs.length - 1 ? 0 : s / n2]
+        const n = 1 - Math.abs(noise(px * sp + d.place * 0.37, row.y * sp * 1.3, d.time * 0.25 + 21))
+        return h(s / n2) * (1 - d.peaks + d.peaks * Math.pow(n, 6))
       })
-      const run = { pts }
-      const top = Math.max(...run.pts.map(([, v]) => h(v))), n = Math.max(1, Math.ceil(top / bandH))
-      for (let b = n - 1; b >= 0; b--) {
-        const cap = b === n - 1 ? Infinity : (b + 1) * bandH
+      // Each summit spreads into a tent no steeper than the slope (the envelope, both ways), and no tent
+      // climbs faster from the coast either: hills with straight sides and sea between them, as on the oracle.
+      const xs2 = raw.pts.map(p => p[0]), E = P.slice()
+      for (let i = 1; i < E.length; i++) E[i] = Math.max(E[i], E[i - 1] - d.slope * (xs2[i] - xs2[i - 1]))
+      for (let i = E.length - 2; i >= 0; i--) E[i] = Math.max(E[i], E[i + 1] - d.slope * (xs2[i + 1] - xs2[i]))
+      const all = xs2.map((px, i) => [px, Math.min(E[i], d.slope * Math.min(px - a, b - px), d.taper * raw.pts[i][2])])
+      // Split where the profile meets the sea, so each hill takes a colour of its own.
+      const hills = []
+      let cur = null
+      for (const p of all) {
+        if (p[1] > 0.25) { if (!cur) hills.push(cur = []); cur.push(p) } else if (cur) { cur.push(p); cur = null }
+      }
+      for (const pts of hills) {
+      if (pts.length < 2) continue
+      const top = Math.max(...pts.map(p => p[1]))
+      if (top < row.gap * 1.2) continue
+      const a = pts[0][0], b = pts.at(-1)[0], cx = (a + b) / 2
+      for (let band = 0; band < B; band++) {
+        const drop = band * Math.max(row.gap * 1.6, top * 0.28)
+        if (band && top - drop < row.gap * 0.8) break
         ctx.beginPath()
-        ctx.moveTo(run.pts[0][0], row.y)
-        for (const [px, v] of run.pts) ctx.lineTo(px, row.y - Math.min(h(v), cap))
-        ctx.lineTo(run.pts.at(-1)[0], row.y)
+        ctx.moveTo(a, row.y)
+        for (const [px, v] of pts) ctx.lineTo(px, row.y - Math.max(0, v - drop))
+        ctx.lineTo(b, row.y)
         ctx.closePath()
-        ctx.fillStyle = b === n - 1 && n >= 4 ? L.at(-1) : L[(from + b) % (L.length - 1)]
+        ctx.fillStyle = pick(look, noise(cx * 0.012 + band * 7.3, r * 0.83, 4.4 + band))
         ctx.fill()
-        if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = (b === n - 1 ? 1 : 0.2) * lw; ctx.stroke() }
+        // Only the skyline is inked, never the foot: a line along the base would hatch the island dark.
+        if (lw > 0) {
+          ctx.beginPath()
+          let on = false
+          for (const [px, v] of pts) {
+            const yv = row.y - Math.max(0, v - drop)
+            if (v - drop > 0) { on ? ctx.lineTo(px, yv) : ctx.moveTo(px, yv); on = true } else on = false
+          }
+          ctx.strokeStyle = look.ink; ctx.lineWidth = (band ? 0.8 : 1.2) * lw; ctx.stroke()
+        }
+      }
       }
     }
   })
@@ -218,7 +276,8 @@ function nameBox(ctx, d) {
   const w = ctx.measureText(text).width
   ctx.restore()
   const base = H / 2 + px * 0.35
-  return { text, font, spacing, base, x0: W / 2 - w / 2, x1: W / 2 + w / 2, y0: base - px * 0.75, y1: base + px * 0.1 }
+  // The clearing runs the sheet's whole width, as the oracle's does: land above the name and below it.
+  return { text, font, spacing, base, x0: Math.min(M, W / 2 - w / 2), x1: Math.max(W - M, W / 2 + w / 2), y0: base - px * 0.75, y1: base + px * 0.1 }
 }
 
 // ---- the panel: a flat list of dials at the left ----
