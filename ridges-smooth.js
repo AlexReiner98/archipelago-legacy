@@ -63,6 +63,13 @@ const DIALS = [
   { key: 'dropSize', label: 'Drop size', min: 0.5, max: 10, step: 0.1 },
   { key: 'dropMix', label: 'Drops that wash land away', min: 0, max: 1, step: 0.01 },
   { key: 'drift', label: 'Pattern drift', min: 0, max: 2, step: 0.01 },
+  // Evolve: Pattern and Scale each swing about their own dial on a period of its own; periods that never line up
+  // carry the land through every pairing of the two in time.
+  { head: 'Evolve' },
+  { key: 'patternSwing', label: 'Pattern swing', min: 0, max: 2.25, step: 0.01 },
+  { key: 'patternPeriod', label: 'Pattern period, seconds', min: 5, max: 600, step: 1 },
+  { key: 'scaleSwing', label: 'Scale swing', min: 0, max: 1, step: 0.01 },
+  { key: 'scalePeriod', label: 'Scale period, seconds', min: 5, max: 600, step: 1 },
   { head: 'Land' },
   { key: 'place', label: 'Place', min: 0, max: 1000, step: 0.1 },
   { key: 'pattern', label: 'Pattern', min: -1.5, max: 3, step: 0.01 },
@@ -116,7 +123,7 @@ const DIALS = [
 const START = {
   look: 'topoSurvey', place: 15, pattern: 1, mixing: 0.45, scale: 0.75, seed: 15, warp: 1.39, land: 0.45, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
   rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 2, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0, rugged: 1.63, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
-  name: true, clearing: 1, time: 0, play: false, speed: 0.15, disturb: 0, dropSize: 2.5, dropMix: 0.5, drift: 0, sweep: false, morph: false, cut: false, sweepSeconds: 3, cycle: [],
+  name: true, clearing: 1, time: 0, play: false, speed: 0.15, disturb: 0, dropSize: 2.5, dropMix: 0.5, drift: 0, sweep: false, morph: false, cut: false, sweepSeconds: 3, cycle: [], patternSwing: 0.75, patternPeriod: 61, scaleSwing: 0.6, scalePeriod: 37,
 }
 
 // ---- smooth noise in three dimensions: value noise on a hashed lattice, quintic between ----
@@ -175,6 +182,21 @@ function rdNew(seed, nx, ny) {
 }
 
 // Feed and kill per cell: the Pattern dial, drifting across the sheet with its variety (a slow noise that wraps).
+// The same land carried onto a grid of another size: each cell read from where it falls on the old grid, so the
+// islands stay where they are, a little stretched or squeezed, and the reaction then settles them to its own
+// width again: they divide or merge rather than starting over.
+function rdResample(old, nx, ny) {
+  const rd = rdNew(old.seed, nx, ny)
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const fx = (x / nx) * old.nx, fy = (y / ny) * old.ny, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0
+    const x1 = (x0 + 1) % old.nx, y1 = (y0 + 1) % old.ny, a = y0 * old.nx, b = y1 * old.nx, i = y * nx + x
+    rd.u[i] = (old.u[a + x0] * (1 - tx) + old.u[a + x1] * tx) * (1 - ty) + (old.u[b + x0] * (1 - tx) + old.u[b + x1] * tx) * ty
+    rd.v[i] = (old.v[a + x0] * (1 - tx) + old.v[a + x1] * tx) * (1 - ty) + (old.v[b + x0] * (1 - tx) + old.v[b + x1] * tx) * ty
+  }
+  rd.steps = old.steps; rd.max = old.max; rd.pending = old.pending
+  return rd
+}
+
 function rdRates(rd, pattern, variety, phase = 0) {
   const key = pattern + '|' + variety + '|' + phase
   if (rd.rates === key) return false
@@ -694,12 +716,22 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
   // take (growing at first, settling after a Pattern change) or while Play runs.
   // A finer grid takes longer a step: as many steps a frame as keep a frame near 20 ms of reaction.
   const per = r => Math.min(1, 4416 / r.size)
-  const moving = () => d.disturb > 0 || d.drift > 0
+  const evolving = () => d.patternSwing > 0 || d.scaleSwing > 0
+  const moving = () => d.disturb > 0 || d.drift > 0 || evolving()
+  // Pattern and Scale as they are now: each its dial, swung on its own period while Evolve is on.
+  let since = 0
+  const swing = (v, amp, period, lo, hi) => Math.max(lo, Math.min(hi, v + amp * Math.sin(2 * Math.PI * since / Math.max(1, period))))
+  const patternNow = () => swing(d.pattern, d.patternSwing, d.patternPeriod, -1.5, 3)
+  const scaleNow = () => swing(d.scale, d.scaleSwing, d.scalePeriod, 0, 2)
   function ensureRD() {
-    const nx = Math.round(40 + d.scale * 70), ny = Math.round(nx * H / W)
-    if (!rd || rd.seed !== d.seed || rd.nx !== nx) {
-      rd = rdNew(d.seed, nx, ny); rdRates(rd, d.pattern, d.mixing); rdStep(rd, Math.round(600 * per(rd))); rd.pending = 1900
-    } else if (rdRates(rd, d.pattern, d.mixing, phase) && !d.drift) rd.pending = Math.max(rd.pending, 1500)
+    const nx = Math.round(40 + scaleNow() * 70), ny = Math.round(nx * H / W)
+    if (!rd || rd.seed !== d.seed) {
+      rd = rdNew(d.seed, nx, ny); rdRates(rd, patternNow(), d.mixing); rdStep(rd, Math.round(600 * per(rd))); rd.pending = 1900
+    } else if (rd.nx !== nx) {
+      // A new Scale keeps the land and lets it settle, rather than growing it again from seeds.
+      rd = rdResample(rd, nx, ny); rdRates(rd, patternNow(), d.mixing, phase)
+      if (!evolving()) rd.pending = Math.max(rd.pending, 800)
+    } else if (rdRates(rd, patternNow(), d.mixing, phase) && !d.drift && !evolving()) rd.pending = Math.max(rd.pending, 1500)
     RD = rd
   }
   function picture() {
@@ -792,6 +824,7 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
     else if (d.play || moving()) {
       // Disturbed: the pattern's map drifts, drops land at the rate asked, and the reaction runs on to heal them.
       phase += dt * d.drift * 0.5
+      if (evolving()) since += dt
       drops += dt * d.disturb
       for (; drops >= 1; drops--) rdDrop(rd, Math.random() * rd.nx, Math.random() * rd.ny, d.dropSize, Math.random() < d.dropMix)
       rdStep(rd, Math.max(1, Math.round(Math.max(d.speed, 0.5) * 80 * per(rd))))
