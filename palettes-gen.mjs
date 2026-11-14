@@ -1,6 +1,6 @@
 // Turns the rebuild's place palettes into Ridges, smooth looks, as the rebuild reads them (colour.js):
 // enriched (its Richness, here past its own 1 for vivid colour), then land without its water blues and
-// accents, its weights, its three shallows and its deep water as the ground. Palettes too like another
+// accents, its weights, its three shallows, and no ground (the picture sits on any page). Palettes too like another
 // (by how far each colour sits from the other's nearest, weighted, both ways) are left out.
 //   node palettes-gen.mjs [richness] [--pairs]
 import { pathToFileURL } from 'node:url'
@@ -17,7 +17,7 @@ for (const raw of PALETTES) {
   const p = enrich(raw, R), l = lands(p), wat = waters(p)
   const keep = l.colours.map((_, i) => !(l.accents?.[i]))
   const land = l.colours.filter((_, i) => keep[i]), weights = l.weights ? l.weights.filter((_, i) => keep[i]) : null
-  looks.push({ key: p.key, name: p.name, group: p.group, paper: p.paper, ink: p.ink, ground: p.ground ?? wat.deep, land, ...(weights ? { weights } : {}), water: [wat.deep, wat.shallow[2]], shallows: wat.shallow })
+  looks.push({ key: p.key, name: p.name, group: p.group, ink: p.ink, land, ...(weights ? { weights } : {}), water: [wat.deep, wat.shallow[2]], shallows: wat.shallow })
 }
 // How unlike two looks are: each colour's distance to the other's nearest (OKLab), weighted, both ways, plus the grounds.
 const dist = (A, B) => {
@@ -25,7 +25,7 @@ const dist = (A, B) => {
     const wx = X.weights ?? X.land.map(() => 1), tot = wx.reduce((a, b) => a + b, 0)
     return X.land.reduce((s, h, i) => { const a = lab(h); return s + wx[i] * Math.min(...Y.land.map(g => { const b = lab(g); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) })) }, 0) / tot
   }
-  const g = Math.hypot(...lab(A.ground).map((v, i) => v - lab(B.ground)[i]))
+  const g = Math.hypot(...lab(A.water[0]).map((v, i) => v - lab(B.water[0])[i]))
   return (one(A, B) + one(B, A)) / 2 + 0.3 * g
 }
 if (PAIRS) {

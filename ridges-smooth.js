@@ -6,35 +6,35 @@
 
 // ---- looks: each palette's land colours run from the lowest band to the peaks ----
 const LOOKS = [
-  { key: 'polarSurvey', name: 'Polar survey', paper: '#f7f9fa', ink: '#1c2a33', ground: '#eef2f4',
+  { key: 'polarSurvey', name: 'Polar survey', ink: '#1c2a33',
     land: ['#3e4c55', '#6f8794', '#a9c2cf', '#d5e2e9', '#f7f9fa'], water: ['#7fd0e0', '#cdeef3'] },
-  { key: 'seaChart', name: 'Modern sea chart', paper: '#ffffff', ink: '#111111', ground: '#ffffff',
+  { key: 'seaChart', name: 'Modern sea chart', ink: '#111111',
     land: ['#9c8a55', '#cdb36a', '#e7cf86', '#f3e3a8'], water: ['#8fc8ea', '#d6ecf9'] },
-  { key: 'topoSurvey', name: 'Topographic survey', paper: '#fbfaf6', ink: '#7a4a24', ground: '#fbfaf6',
+  { key: 'topoSurvey', name: 'Topographic survey', ink: '#7a4a24',
     land: ['#6f9a57', '#a9c98a', '#d9e8c4', '#c9b49a', '#9d8a76', '#e9e4dc'], water: ['#5bb5e0', '#bfe2f3'] },
-  { key: 'orbit', name: 'Orbit', paper: '#e9edf2', ink: '#0b0e14', ground: '#0b0e14',
+  { key: 'orbit', name: 'Orbit', ink: '#0b0e14',
     land: ['#8c1c30', '#c8283c', '#e0566a', '#a99a80', '#d9c7a6', '#f2efe9'], water: ['#123a5c', '#2b9fc4'] },
-  { key: 'deepSounding', name: 'Deep sounding', paper: '#dfeaf5', ink: '#07142a', ground: '#07142a',
+  { key: 'deepSounding', name: 'Deep sounding', ink: '#07142a',
     land: ['#3b2a6b', '#2c5f9e', '#1f9aa8', '#4cc38a', '#c7e34d', '#f2c14e'], water: ['#0e2a52', '#1c4880'] },
   // The rebuild's place palettes (its palettes.js), made by palettes-gen.mjs: enriched past the rebuild's own
   // Richness for vivid colour, land without its water blues and accents, its weights, its three shallows and
-  // its deep water for the ground; the near-duplicates left out.
-  {key: 'faroe', name: 'Faroe', group: 'Elsewhere', paper: '#faf4ee', ink: '#0e1014', ground: '#022868', land: ['#0a0f12','#575d27','#8c8670','#7bb804','#a4a7b0','#dbcb88','#ebeef4'], weights: [0.23,0.499,0.379,0.131,0.282,0.181,0.237], water: ['#022868','#67bdff'], shallows: ['#3867b5','#3a90ff','#67bdff']},
-  {key: 'galapagos', name: 'Galápagos', group: 'Elsewhere', paper: '#e9e4dd', ink: '#0b0909', ground: '#002974', land: ['#250000','#241d18','#46372c','#952200','#887869','#b49f84'], weights: [0.164,0.282,0.303,0.13,0.265,0.227], water: ['#002974','#b6e5ff'], shallows: ['#0884e0','#58baff','#b6e5ff']},
-  {key: 'rajaAmpat', name: 'Raja Ampat', group: 'Elsewhere', paper: '#e5e5dd', ink: '#0f1010', ground: '#00314f', land: ['#2b2d17','#4e5228','#c12918','#018548','#81793c','#9ba490','#4ee47e'], weights: [0.335,0.265,0.071,0.163,0.263,0.366,0.152], water: ['#00314f','#70c4ff'], shallows: ['#3a6e93','#4397e4','#70c4ff']},
-  {key: 'haidaGwaii', name: 'Haida Gwaii', group: 'Canada', paper: '#e7e4e0', ink: '#0b0a0a', ground: '#193045', land: ['#192d00','#403e1e','#365800','#5d8003','#d05900','#999c75','#8dae02','#d6c394','#c0dd29'], weights: [0.238,0.239,0.221,0.175,0.119,0.189,0.137,0.179,0.096], water: ['#193045','#a3c1df'], shallows: ['#506c87','#7996b2','#a3c1df']},
-  {key: 'cyclades', name: 'Cyclades', group: 'Elsewhere', paper: '#ece3d7', ink: '#222022', ground: '#032e56', land: ['#540026','#694b24','#d95900','#c89f70','#dfcdb5'], weights: [0.086,0.193,0.237,0.233,0.207], water: ['#032e56','#a6e9ff'], shallows: ['#046abe','#44a1f6','#a6e9ff']},
-  {key: 'svalbard', name: 'Svalbard', group: 'Elsewhere', paper: '#e6ebe4', ink: '#1b110c', ground: '#1b2a56', land: ['#563100','#886132','#d39c4b','#f1c993','#e1ecf8'], weights: [0.137,0.213,0.159,0.178,0.254], water: ['#1b2a56','#b6bdd2'], shallows: ['#4768a4','#7493c5','#b6bdd2']},
-  {key: 'maldives', name: 'Maldives', group: 'Elsewhere', paper: '#e7e5db', ink: '#000000', ground: '#052867', land: ['#040700','#293937','#ced3c4'], weights: [0.135,0.191,0.281], water: ['#052867','#61caff'], shallows: ['#297482','#0d98f2','#61caff']},
-  {key: 'hawaii', name: 'Hawaiʻi', group: 'Elsewhere', paper: '#fcf8f0', ink: '#0a0c0e', ground: '#003265', land: ['#02131a','#472300','#4f5601','#912e00','#de500c','#a6c050','#e1f2f6','#fff274'], weights: [0.309,0.235,0.167,0.217,0.151,0.176,0.149,0.117], water: ['#003265','#4ecbff'], shallows: ['#00a0e1','#00a0e1','#4ecbff']},
-  {key: 'faroeHand', name: 'Faroe, by hand', group: 'By hand', paper: '#e7e1d4', ink: '#23292b', ground: '#003251', land: ['#2d633a','#91b780','#0d212b','#cadade','#c13302','#f96193','#f3eee2','#93590d'], water: ['#003251','#86c6f2'], shallows: ['#3d7ca4','#5b9ac3','#86c6f2']},
-  {key: 'galapagosHand', name: 'Galápagos, by hand', group: 'By hand', paper: '#ecdfc4', ink: '#2a241f', ground: '#00324f', land: ['#222019','#cd3f05','#fcbf0f','#657702','#b5ba41','#ff8745','#f6eedb'], water: ['#00324f','#67d2cc'], shallows: ['#307094','#33a6a0','#67d2cc']},
-  {key: 'rajaAmpatHand', name: 'Raja Ampat, by hand', group: 'By hand', paper: '#e6e8de', ink: '#14262b', ground: '#003154', land: ['#006a47','#5ac077','#ffd260','#f4603a','#d13b72','#fe871a','#f2eee1'], water: ['#003154','#48d7c8'], shallows: ['#326e9b','#01b5a7','#48d7c8']},
-  {key: 'haidaGwaiiHand', name: 'Haida Gwaii, by hand', group: 'By hand', paper: '#e4dfd2', ink: '#1b2420', ground: '#003546', land: ['#17562d','#76a469','#933301','#fab110','#401251','#e7e0cc','#0b2932','#ce4602'], water: ['#003546','#89cad7'], shallows: ['#5b9ba8','#5e9eab','#89cad7']},
-  {key: 'arctic', name: 'Arctic Archipelago', group: 'Canada', paper: '#fefaf2', ink: '#221f1d', ground: '#14236d', land: ['#251918','#503100','#684f43','#6b40c1','#85685f','#9c8789','#b2a6a9','#f9e097','#ececff'], weights: [0.187,0.188,0.307,0.125,0.293,0.257,0.281,0.062,0.176], water: ['#14236d','#b3bbe2'], shallows: ['#50679f','#7991c8','#b3bbe2']},
-  {key: 'brokenGroup', name: 'Broken Group', group: 'Canada', paper: '#fcf7f0', ink: '#0c0908', ground: '#052f52', land: ['#0b1000','#242d00','#4a453a','#5e8002','#717884','#8ab206','#bac2cd','#ceeb82','#e7f0f9'], weights: [0.247,0.196,0.175,0.139,0.193,0.122,0.269,0.104,0.254], water: ['#052f52','#bbd3ed'], shallows: ['#386c9e','#7199c0','#bbd3ed']},
-  {key: 'discovery', name: 'Discovery Islands', group: 'Canada, set aside', paper: '#f4f0e8', ink: '#0d0e0e', ground: '#182f47', land: ['#1a1a0c','#312b0c','#433c08','#5c4c2a','#7c5f2e','#967440','#b59766','#ccd3d2'], weights: [0.197,0.249,0.264,0.225,0.207,0.193,0.119,0.312], water: ['#182f47','#94c5e6'], shallows: ['#486d8e','#6e98eb','#94c5e6']},
-  {key: 'lakeOfTheWoods', name: 'Lake of the Woods', group: 'Canada, set aside', paper: '#f9f6f0', ink: '#221a16', ground: '#00334a', land: ['#343640','#43535e','#4d6b74','#618b8f','#af9857'], weights: [0.138,0.207,0.216,0.18,0.135], water: ['#00334a','#97d5d8'], shallows: ['#42a5ad','#7bb6f6','#97d5d8']},
+  // no ground, so the picture sits on any page; the near-duplicates left out.
+  {key: 'faroe', name: 'Faroe', group: 'Elsewhere', ink: '#0e1014', land: ['#0a0f12','#575d27','#8c8670','#7bb804','#a4a7b0','#dbcb88','#ebeef4'], weights: [0.23,0.499,0.379,0.131,0.282,0.181,0.237], water: ['#022868','#67bdff'], shallows: ['#3867b5','#3a90ff','#67bdff']},
+  {key: 'galapagos', name: 'Galápagos', group: 'Elsewhere', ink: '#0b0909', land: ['#250000','#241d18','#46372c','#952200','#887869','#b49f84'], weights: [0.164,0.282,0.303,0.13,0.265,0.227], water: ['#002974','#b6e5ff'], shallows: ['#0884e0','#58baff','#b6e5ff']},
+  {key: 'rajaAmpat', name: 'Raja Ampat', group: 'Elsewhere', ink: '#0f1010', land: ['#2b2d17','#4e5228','#c12918','#018548','#81793c','#9ba490','#4ee47e'], weights: [0.335,0.265,0.071,0.163,0.263,0.366,0.152], water: ['#00314f','#70c4ff'], shallows: ['#3a6e93','#4397e4','#70c4ff']},
+  {key: 'haidaGwaii', name: 'Haida Gwaii', group: 'Canada', ink: '#0b0a0a', land: ['#192d00','#403e1e','#365800','#5d8003','#d05900','#999c75','#8dae02','#d6c394','#c0dd29'], weights: [0.238,0.239,0.221,0.175,0.119,0.189,0.137,0.179,0.096], water: ['#193045','#a3c1df'], shallows: ['#506c87','#7996b2','#a3c1df']},
+  {key: 'cyclades', name: 'Cyclades', group: 'Elsewhere', ink: '#222022', land: ['#540026','#694b24','#d95900','#c89f70','#dfcdb5'], weights: [0.086,0.193,0.237,0.233,0.207], water: ['#032e56','#a6e9ff'], shallows: ['#046abe','#44a1f6','#a6e9ff']},
+  {key: 'svalbard', name: 'Svalbard', group: 'Elsewhere', ink: '#1b110c', land: ['#563100','#886132','#d39c4b','#f1c993','#e1ecf8'], weights: [0.137,0.213,0.159,0.178,0.254], water: ['#1b2a56','#b6bdd2'], shallows: ['#4768a4','#7493c5','#b6bdd2']},
+  {key: 'maldives', name: 'Maldives', group: 'Elsewhere', ink: '#000000', land: ['#040700','#293937','#ced3c4'], weights: [0.135,0.191,0.281], water: ['#052867','#61caff'], shallows: ['#297482','#0d98f2','#61caff']},
+  {key: 'hawaii', name: 'Hawaiʻi', group: 'Elsewhere', ink: '#0a0c0e', land: ['#02131a','#472300','#4f5601','#912e00','#de500c','#a6c050','#e1f2f6','#fff274'], weights: [0.309,0.235,0.167,0.217,0.151,0.176,0.149,0.117], water: ['#003265','#4ecbff'], shallows: ['#00a0e1','#00a0e1','#4ecbff']},
+  {key: 'faroeHand', name: 'Faroe, by hand', group: 'By hand', ink: '#23292b', land: ['#2d633a','#91b780','#0d212b','#cadade','#c13302','#f96193','#f3eee2','#93590d'], water: ['#003251','#86c6f2'], shallows: ['#3d7ca4','#5b9ac3','#86c6f2']},
+  {key: 'galapagosHand', name: 'Galápagos, by hand', group: 'By hand', ink: '#2a241f', land: ['#222019','#cd3f05','#fcbf0f','#657702','#b5ba41','#ff8745','#f6eedb'], water: ['#00324f','#67d2cc'], shallows: ['#307094','#33a6a0','#67d2cc']},
+  {key: 'rajaAmpatHand', name: 'Raja Ampat, by hand', group: 'By hand', ink: '#14262b', land: ['#006a47','#5ac077','#ffd260','#f4603a','#d13b72','#fe871a','#f2eee1'], water: ['#003154','#48d7c8'], shallows: ['#326e9b','#01b5a7','#48d7c8']},
+  {key: 'haidaGwaiiHand', name: 'Haida Gwaii, by hand', group: 'By hand', ink: '#1b2420', land: ['#17562d','#76a469','#933301','#fab110','#401251','#e7e0cc','#0b2932','#ce4602'], water: ['#003546','#89cad7'], shallows: ['#5b9ba8','#5e9eab','#89cad7']},
+  {key: 'arctic', name: 'Arctic Archipelago', group: 'Canada', ink: '#221f1d', land: ['#251918','#503100','#684f43','#6b40c1','#85685f','#9c8789','#b2a6a9','#f9e097','#ececff'], weights: [0.187,0.188,0.307,0.125,0.293,0.257,0.281,0.062,0.176], water: ['#14236d','#b3bbe2'], shallows: ['#50679f','#7991c8','#b3bbe2']},
+  {key: 'brokenGroup', name: 'Broken Group', group: 'Canada', ink: '#0c0908', land: ['#0b1000','#242d00','#4a453a','#5e8002','#717884','#8ab206','#bac2cd','#ceeb82','#e7f0f9'], weights: [0.247,0.196,0.175,0.139,0.193,0.122,0.269,0.104,0.254], water: ['#052f52','#bbd3ed'], shallows: ['#386c9e','#7199c0','#bbd3ed']},
+  {key: 'discovery', name: 'Discovery Islands', group: 'Canada, set aside', ink: '#0d0e0e', land: ['#1a1a0c','#312b0c','#433c08','#5c4c2a','#7c5f2e','#967440','#b59766','#ccd3d2'], weights: [0.197,0.249,0.264,0.225,0.207,0.193,0.119,0.312], water: ['#182f47','#94c5e6'], shallows: ['#486d8e','#6e98eb','#94c5e6']},
+  {key: 'lakeOfTheWoods', name: 'Lake of the Woods', group: 'Canada, set aside', ink: '#221a16', land: ['#343640','#43535e','#4d6b74','#618b8f','#af9857'], weights: [0.138,0.207,0.216,0.18,0.135], water: ['#00334a','#97d5d8'], shallows: ['#42a5ad','#7bb6f6','#97d5d8']},
 ]
 // The setups saved on the map, as the view's answer brings them, and a word on the last save.
 const SETUPS = []
@@ -116,7 +116,7 @@ const DIALS = [
 const START = {
   look: 'topoSurvey', place: 15, pattern: 1, mixing: 0.45, scale: 0.75, seed: 15, warp: 1.39, land: 0.45, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
   rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 2, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0, rugged: 1.63, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
-  name: true, clearing: 1, time: 0, play: false, speed: 0.15, disturb: 0, dropSize: 2.5, dropMix: 0.5, drift: 0, sweep: false, morph: false, cut: false, sweepSeconds: 3,
+  name: true, clearing: 1, time: 0, play: false, speed: 0.15, disturb: 0, dropSize: 2.5, dropMix: 0.5, drift: 0, sweep: false, morph: false, cut: false, sweepSeconds: 3, cycle: [],
 }
 
 // ---- smooth noise in three dimensions: value noise on a hashed lattice, quintic between ----
@@ -446,18 +446,15 @@ function cloudsOf(d, rows, profiles) {
   return { made, lift: ell * hmax * (0.3 + 0.7 * p) }
 }
 
-const LOOK_ONLY = ['look', 'lineWeight', 'swell', 'bands', 'sweep', 'morph', 'cut', 'sweepSeconds', 'play', 'speed']
+const LOOK_ONLY = ['look', 'cycle', 'lineWeight', 'swell', 'bands', 'sweep', 'morph', 'cut', 'sweepSeconds', 'play', 'speed']
 // ---- painting ----
-// base: the look whose ground and name stand behind the picture; the land and water are look's. While the
-// looks come round (a sweep or cuts), the base stays the chosen look, so only the land changes colour.
-function paintPicture(ctx, d, look, rows, box, { x, y, k }, base = look) {
-  const light = luma(base.ground) > 140
+// ink: the page's own ink, for what stands against the page (the name, the clouds' edges). There is no
+// ground: the picture is transparent where there is no land or water.
+function paintPicture(ctx, d, look, rows, box, { x, y, k }, ink) {
   ctx.save()
   ctx.translate(x, y)
   ctx.scale(k, k)
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip()
-  ctx.fillStyle = base.ground
-  ctx.fillRect(0, 0, W, H)
   ctx.lineJoin = 'round'
   const lw = d.lineWeight, B = Math.round(d.bands)
   // First every row's hills, and its heights read across the shared columns, since the clouds
@@ -542,7 +539,7 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }, base = look) {
         }
       }
     }
-    // Clouds, as the rebuild draws them (its section 8.5): paper-coloured, floating at the height of the
+    // Clouds, as the rebuild draws them (its section 8.5): holes in the picture, floating at the height of the
     // tallest land above this row's line, their tops stepped and lifted most at their hearts; each row's
     // clouds after its land, so the rows in front cover them.
     if (clouds) {
@@ -562,14 +559,16 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }, base = look) {
         }
         ctx.lineTo(xb, base)
         ctx.closePath()
-        ctx.fillStyle = look.paper
+        // A cloud is a hole in the picture: what is behind it shows through, whatever the page under it.
+        ctx.globalCompositeOperation = 'destination-out'
         ctx.fill()
-        if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = 0.6 * lw; ctx.stroke() }
+        ctx.globalCompositeOperation = 'source-over'
+        if (lw > 0) { ctx.strokeStyle = ink; ctx.lineWidth = 0.6 * lw; ctx.stroke() }
       }
     }
   })
   if (d.name && box) {
-    ctx.fillStyle = light ? base.ink : base.paper
+    ctx.fillStyle = ink
     ctx.font = box.font
     ctx.textAlign = 'center'
     ctx.textBaseline = 'alphabetic'
@@ -614,11 +613,18 @@ function paintPanel(ctx, d, height, scroll, c, hits) {
     if (dial.kind === 'looks') {
       LOOKS.forEach((l, i) => {
         const x0 = pad + (i % 3) * 76, y0 = y + Math.floor(i / 3) * 40
-        ctx.fillStyle = l.ground; ctx.fillRect(x0, y0, 70, 18)
         l.land.forEach((col, j) => { ctx.fillStyle = col; ctx.fillRect(x0 + 4 + j * (62 / l.land.length), y0 + 4, 62 / l.land.length, 10) })
         if (d.look === l.key) { ctx.fillStyle = c.accent; ctx.fillRect(x0, y0 + 20, 70, 2) }
         ctx.fillStyle = d.look === l.key ? c.text : c.muted; ctx.font = '11px system-ui, sans-serif'
-        ctx.fillText(fit(ctx, l.name, 70), x0, y0 + 30)
+        ctx.fillText(fit(ctx, l.name, 58), x0, y0 + 30)
+        // The box beside the name: whether this look is one the cut, morph and sweep come round to.
+        const on = (d.cycle ?? []).includes(l.key)
+        ctx.strokeStyle = on ? c.accent : c.muted; ctx.lineWidth = 1; ctx.strokeRect(x0 + 61.5, y0 + 25.5, 8, 8)
+        if (on) { ctx.fillStyle = c.accent; ctx.fillRect(x0 + 63, y0 + 27, 5, 5) }
+        hits.push({ x0: x0 + 58, x1: x0 + 72, y0: y0 + 22, y1: y0 + 37, act: v => {
+          const now = v.cycle ?? []
+          v.cycle = now.includes(l.key) ? now.filter(k => k !== l.key) : LOOKS.map(x => x.key).filter(k => k === l.key || now.includes(k))
+        } })
         hits.push({ x0, x1: x0 + 70, y0, y1: y0 + 36, act: v => { v.look = l.key } })
       })
       y += Math.ceil(LOOKS.length / 3) * 40 + 4; continue
@@ -674,6 +680,9 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
   const d = { ...START }
   const c = { panel: theme?.inner ?? '#1d1d1b', line: theme?.line ?? '#3a3a36', text: theme?.text ?? '#e7e4e0', muted: theme?.muted ?? '#9a978f', accent: '#3198e8' }
   const around = theme?.dark === false ? '#f6f5f2' : '#161614'
+  // The looks carry no ground: the picture is the land and water alone, on whatever the page is, and what
+  // stands against the page (the name, the clouds' edges, the sweep's line) takes the page's own ink.
+  const ink = theme?.dark === false ? '#1d1d1b' : '#ece8e0'
   let hits = [], scroll = 0, tall = 0, drag = null, timer = 0, last = Date.now(), area = null
   const t0 = Date.now()
 
@@ -700,7 +709,7 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
     made = { key, box, rows: rowsOf(d, box) }
     return made
   }
-  // Each look painted once into a picture of its own, on the chosen look's ground, kept until anything but the
+  // Each look painted once into a picture of its own on transparent, kept until anything but the
   // turning of the looks changes; a cut or a sweep frame then only draws pictures, which costs next to nothing.
   const TURNING = ['look', 'sweep', 'morph', 'cut', 'sweepSeconds', 'play', 'speed']
   let shots = { key: '', map: new Map() }
@@ -713,7 +722,7 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
       shot = new OffscreenCanvas(Math.max(1, Math.round(W * area.k * dpr)), Math.max(1, Math.round(H * area.k * dpr)))
       const cx = shot.getContext('2d')
       cx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      paintPicture(cx, d, lookOf(key), p.rows, p.box, { x: 0, y: 0, k: area.k }, lookOf(d.look))
+      paintPicture(cx, d, lookOf(key), p.rows, p.box, { x: 0, y: 0, k: area.k }, ink)
       shots.map.set(key, shot)
     }
     return shot
@@ -729,8 +738,10 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
     area = { x: 260 + 20 + (roomW - W * k) / 2, y: 20 + (roomH - H * k) / 2, k }
     const p = picture()
     // The order the looks come round in: this one first, then the rest.
-    const order = [d.look, ...LOOKS.map(l => l.key).filter(k2 => k2 !== d.look)], per = d.sweepSeconds * 1000
-    if (!d.sweep && !d.cut && !d.morph) paintPicture(ctx, d, lookOf(d.look), p.rows, p.box, area)
+    // Only the ticked looks when any are, the chosen one first if it is among them; else every look.
+    const ticked = (d.cycle ?? []).filter(k2 => LOOKS.some(l => l.key === k2)), pool = ticked.length ? ticked : LOOKS.map(l => l.key)
+    const order = !ticked.length || pool.includes(d.look) ? [d.look, ...pool.filter(k2 => k2 !== d.look)] : pool, per = d.sweepSeconds * 1000
+    if (!d.sweep && !d.cut && !d.morph) ctx.drawImage(painted(d.look), area.x, area.y, W * area.k, H * area.k)
     // Morph: each look held, then eased into the next. The land is the same shape in every look, so laying the
     // next picture over this one, more opaque as it goes, moves every colour smoothly to its next colour.
     else if (!d.sweep && d.morph) {
@@ -753,8 +764,7 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
         down ? ctx.rect(area.x, area.y, w, reach) : ctx.rect(area.x, area.y, reach, h)
         ctx.clip(); ctx.drawImage(painted(next.key), area.x, area.y, w, h); ctx.restore()
         if (u < 1) {
-          const base = lookOf(d.look)
-          ctx.fillStyle = luma(base.ground) > 140 ? base.ink : base.paper
+          ctx.fillStyle = ink
           down ? ctx.fillRect(area.x, area.y + reach - 1, w, 2) : ctx.fillRect(area.x + reach - 1, area.y, 2, h)
         }
       }
