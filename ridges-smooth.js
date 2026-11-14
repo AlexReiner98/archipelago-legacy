@@ -36,6 +36,8 @@ const LOOKS = [
   {key: 'discovery', name: 'Discovery Islands', group: 'Canada, set aside', paper: '#f4f0e8', ink: '#0d0e0e', ground: '#182f47', land: ['#1a1a0c','#312b0c','#433c08','#5c4c2a','#7c5f2e','#967440','#b59766','#ccd3d2'], weights: [0.197,0.249,0.264,0.225,0.207,0.193,0.119,0.312], water: ['#182f47','#94c5e6'], shallows: ['#486d8e','#6e98eb','#94c5e6']},
   {key: 'lakeOfTheWoods', name: 'Lake of the Woods', group: 'Canada, set aside', paper: '#f9f6f0', ink: '#221a16', ground: '#00334a', land: ['#343640','#43535e','#4d6b74','#618b8f','#af9857'], weights: [0.138,0.207,0.216,0.18,0.135], water: ['#00334a','#97d5d8'], shallows: ['#42a5ad','#7bb6f6','#97d5d8']},
 ]
+// The setups saved on the map, as the view's answer brings them, and a word on the last save.
+const SETUPS = []
 const lookOf = key => LOOKS.find(l => l.key === key) ?? LOOKS[0]
 // A land colour for a noise value in -1..1, each colour as likely as its weight. Noise bunches near 0,
 // so it is spread first; a smooth value gives the same colour until it crosses a step.
@@ -54,6 +56,13 @@ const luma = hex => { const n = parseInt(hex.slice(1), 16); return 0.299 * (n >>
 const DIALS = [
   { head: 'Look' },
   { key: 'look', kind: 'looks' },
+  { head: 'Setups' },
+  { kind: 'setups' },
+  { head: 'Disturb' },
+  { key: 'disturb', label: 'Drops a second', min: 0, max: 30, step: 0.1 },
+  { key: 'dropSize', label: 'Drop size', min: 0.5, max: 10, step: 0.1 },
+  { key: 'dropMix', label: 'Drops that wash land away', min: 0, max: 1, step: 0.01 },
+  { key: 'drift', label: 'Pattern drift', min: 0, max: 2, step: 0.01 },
   { head: 'Land' },
   { key: 'place', label: 'Place', min: 0, max: 1000, step: 0.1 },
   { key: 'pattern', label: 'Pattern', min: -1.5, max: 3, step: 0.01 },
@@ -107,7 +116,7 @@ const DIALS = [
 const START = {
   look: 'topoSurvey', place: 15, pattern: 1, mixing: 0.45, scale: 0.75, seed: 15, warp: 1.39, land: 0.45, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
   rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 2, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0, rugged: 1.63, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
-  name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, morph: false, cut: false, sweepSeconds: 3,
+  name: true, clearing: 1, time: 0, play: false, speed: 0.15, disturb: 0, dropSize: 2.5, dropMix: 0.5, drift: 0, sweep: false, morph: false, cut: false, sweepSeconds: 3,
 }
 
 // ---- smooth noise in three dimensions: value noise on a hashed lattice, quintic between ----
@@ -166,13 +175,13 @@ function rdNew(seed, nx, ny) {
 }
 
 // Feed and kill per cell: the Pattern dial, drifting across the sheet with its variety (a slow noise that wraps).
-function rdRates(rd, pattern, variety) {
-  const key = pattern + '|' + variety
+function rdRates(rd, pattern, variety, phase = 0) {
+  const key = pattern + '|' + variety + '|' + phase
   if (rd.rates === key) return false
   rd.rates = key
   for (let i = 0; i < rd.size; i++) {
     const x = i % rd.nx, y = (i - x) / rd.nx
-    const drift = 0.5 + 0.5 * noise(Math.cos(2 * Math.PI * x / rd.nx) * 1.2 + 4.1, Math.sin(2 * Math.PI * x / rd.nx) * 1.2 + y / rd.ny * 3, rd.seed * 0.71)
+    const drift = 0.5 + 0.5 * noise(Math.cos(2 * Math.PI * x / rd.nx) * 1.2 + 4.1, Math.sin(2 * Math.PI * x / rd.nx) * 1.2 + y / rd.ny * 3, rd.seed * 0.71 + phase)
     const [f, k] = rates(Math.max(-1.5, Math.min(3, pattern + variety * 1.6 * (drift - 0.5))))
     rd.feed[i] = f; rd.kill[i] = k
   }
@@ -204,6 +213,18 @@ function rdStep(rd, n) {
   rd.max = rd.steps === n ? max : rd.max + (max - rd.max) * 0.3
 }
 
+// A drop: a soft round splash of the reaction's chemicals at a cell, eased from its middle out, so the
+// reaction heals round it and nothing jumps. Seeding starts new land there; washing clears it away.
+function rdDrop(rd, cx, cy, r, wash) {
+  const { nx, ny, u, v } = rd, R = Math.ceil(r * 2)
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    const g = Math.exp(-(dx * dx + dy * dy) / (r * r))
+    if (g < 0.02) continue
+    const i = (((Math.round(cy) + dy) % ny + ny) % ny) * nx + (((Math.round(cx) + dx) % nx + nx) % nx)
+    if (wash) { v[i] *= 1 - g; u[i] += (1 - u[i]) * g }
+    else { v[i] = Math.max(v[i], 0.3 * g); u[i] = Math.min(u[i], 1 - 0.5 * g) }
+  }
+}
 // The field at a point in cell units, smoothly, wrapping, 0 to 1.
 function rdSample(rd, x, y) {
   const { nx, ny, v } = rd
@@ -602,6 +623,20 @@ function paintPanel(ctx, d, height, scroll, c, hits) {
       })
       y += Math.ceil(LOOKS.length / 3) * 40 + 4; continue
     }
+    if (dial.kind === 'setups') {
+      // Save, then the setups on the map, newest last, each loading with a click.
+      ctx.fillStyle = c.accent; ctx.fillRect(pad, y + 4, 100, 22)
+      ctx.fillStyle = '#ffffff'; ctx.font = '600 12px system-ui, sans-serif'; ctx.fillText('Save setup', pad + 14, y + 15)
+      hits.push({ x0: pad, x1: pad + 100, y0: y + 4, y1: y + 26, save: true })
+      if (SETUPS.note) { ctx.fillStyle = c.muted; ctx.font = '11px system-ui, sans-serif'; ctx.fillText(fit(ctx, SETUPS.note, width - pad * 2 - 110), pad + 110, y + 15) }
+      y += 32
+      for (const s of SETUPS) {
+        ctx.fillStyle = c.text; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(fit(ctx, s.title, width - pad * 2), pad, y + 10)
+        hits.push({ x0: pad, x1: width - pad, y0: y, y1: y + 20, load: s })
+        y += 22
+      }
+      continue
+    }
     if (dial.kind === 'check') {
       ctx.strokeStyle = c.muted; ctx.lineWidth = 1; ctx.strokeRect(pad + 0.5, y + 7.5, 12, 12)
       if (d[dial.key]) { ctx.fillStyle = c.accent; ctx.fillRect(pad + 3, y + 10, 7, 7) }
@@ -634,7 +669,7 @@ const snap = (dial, v) => {
 }
 
 // ---- the drawing ----
-export default function draw({ canvas, theme, size, on, cursor }) {
+export default function draw({ canvas, theme, size, on, cursor, answer, change }) {
   const ctx = canvas.getContext('2d')
   const d = { ...START }
   const c = { panel: theme?.inner ?? '#1d1d1b', line: theme?.line ?? '#3a3a36', text: theme?.text ?? '#e7e4e0', muted: theme?.muted ?? '#9a978f', accent: '#3198e8' }
@@ -644,16 +679,17 @@ export default function draw({ canvas, theme, size, on, cursor }) {
 
   // The land is made again only when a dial that shapes it moves: a look or a sweep only repaints it.
   const SHAPES = ['place', 'pattern', 'mixing', 'scale', 'seed', 'warp', 'land', 'size', 'chains', 'strung', 'rough', 'edges', 'rows', 'shallows', 'name', 'clearing', 'time']
-  let made = null, rd = null
+  let made = null, rd = null, phase = 0, drops = 0
   // The reaction-diffusion: started for the seed and grid, then stepped on each frame while it has steps to
   // take (growing at first, settling after a Pattern change) or while Play runs.
   // A finer grid takes longer a step: as many steps a frame as keep a frame near 20 ms of reaction.
   const per = r => Math.min(1, 4416 / r.size)
+  const moving = () => d.disturb > 0 || d.drift > 0
   function ensureRD() {
     const nx = Math.round(40 + d.scale * 70), ny = Math.round(nx * H / W)
     if (!rd || rd.seed !== d.seed || rd.nx !== nx) {
       rd = rdNew(d.seed, nx, ny); rdRates(rd, d.pattern, d.mixing); rdStep(rd, Math.round(600 * per(rd))); rd.pending = 1900
-    } else if (rdRates(rd, d.pattern, d.mixing)) rd.pending = Math.max(rd.pending, 1500)
+    } else if (rdRates(rd, d.pattern, d.mixing, phase) && !d.drift) rd.pending = Math.max(rd.pending, 1500)
     RD = rd
   }
   function picture() {
@@ -742,20 +778,44 @@ export default function draw({ canvas, theme, size, on, cursor }) {
     if (d.play) d.time = +((d.time + dt * d.speed * 4) % 50).toFixed(3)
     ensureRD()
     if (rd.pending > 0) { const k = Math.min(rd.pending, Math.max(10, Math.round(120 * per(rd)))); rdStep(rd, k); rd.pending -= k }
-    else if (d.play) rdStep(rd, Math.max(1, Math.round(d.speed * 80 * per(rd))))
+    else if (d.play || moving()) {
+      // Disturbed: the pattern's map drifts, drops land at the rate asked, and the reaction runs on to heal them.
+      phase += dt * d.drift * 0.5
+      drops += dt * d.disturb
+      for (; drops >= 1; drops--) rdDrop(rd, Math.random() * rd.nx, Math.random() * rd.ny, d.dropSize, Math.random() < d.dropMix)
+      rdStep(rd, Math.max(1, Math.round(Math.max(d.speed, 0.5) * 80 * per(rd))))
+    }
     frame()
     took = Date.now() - now
-    if (d.play || d.sweep || (d.morph && !d.sweep) || rd.pending > 0) changed()
+    if (d.play || moving() || d.sweep || (d.morph && !d.sweep) || rd.pending > 0) changed()
     // Cutting alone needs a frame only when the look changes: wait for the next cut, not every tick.
     if (d.cut && !d.sweep && !d.morph && !cutTimer) { const per = d.sweepSeconds * 1000; cutTimer = setTimeout(() => { cutTimer = 0; changed() }, per - ((Date.now() - t0) % per) + 5) }
   }
+  // Setups kept on the map: one local.smooth_setup item each, its title the name, its setup every dial.
+  const RUNNING = ['play', 'sweep', 'morph', 'cut']
+  function heard() {
+    SETUPS.length = 0
+    for (const it of answer?.items ?? []) if (it.type === 'local.smooth_setup' && it.fields?.setup) SETUPS.push({ id: it.id, title: it.title, setup: it.fields.setup })
+  }
+  heard()
+  async function save() {
+    if (!change) { SETUPS.note = 'Saving needs the map'; return changed() }
+    const setup = Object.fromEntries(Object.entries(d).filter(([k]) => !RUNNING.includes(k)))
+    const at = new Date(), title = 'Setup ' + at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ' ' + at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    SETUPS.note = 'Saving…'; changed()
+    const done = await change([{ op: 'create', type: 'local.smooth_setup', title, props: { setup } }], 'Saved a Ridges, smooth setup')
+    SETUPS.note = done?.error ? String(done.error) : done?.status === 'proposed' ? 'Waits for approval' : 'Saved ' + title
+    if (!done?.error && done?.status !== 'proposed') { SETUPS.push({ id: 'new', title, setup }) }
+    changed()
+  }
+  function load(s) { Object.assign(d, s.setup); SETUPS.note = 'Loaded ' + s.title }
   const hitAt = (x, y) => (x < 260 ? hits.find(h => x >= h.x0 && x <= h.x1 && y + scroll >= h.y0 && y + scroll <= h.y1) : undefined)
   const set = (h, x) => { d[h.dial.key] = snap(h.dial, h.dial.min + Math.max(0, Math.min(1, (x - h.track[0]) / (h.track[1] - h.track[0]))) * (h.dial.max - h.dial.min)) }
 
   on?.('pointerdown', e => {
     const h = hitAt(e.x, e.y)
     if (!h) return
-    if (h.track) { drag = h; set(h, e.x) } else h.act(d)
+    if (h.track) { drag = h; set(h, e.x) } else if (h.save) save(); else if (h.load) load(h.load); else h.act(d)
     changed()
   })
   on?.('pointermove', e => {
@@ -770,7 +830,7 @@ export default function draw({ canvas, theme, size, on, cursor }) {
   })
   on?.('resize', changed)
   // The map changed: nothing here reads it, but listening keeps the page from starting the drawing again.
-  on?.('answer', () => {})
+  on?.('answer', next => { answer = next; heard(); changed() })
   last = Date.now()
   loop()
 }
