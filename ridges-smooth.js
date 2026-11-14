@@ -114,13 +114,14 @@ const DIALS = [
   { key: 'speed', label: 'Speed', min: 0.01, max: 4, step: 0.01 },
   { head: 'Sweep' },
   { key: 'sweep', label: 'Sweep between looks', kind: 'check' },
+  { key: 'morph', label: 'Morph between looks', kind: 'check' },
   { key: 'cut', label: 'Cut between looks', kind: 'check' },
   { key: 'sweepSeconds', label: 'Seconds a look', min: 0.5, max: 20, step: 0.5 },
 ]
 const START = {
   look: 'oldChart', place: 15, pattern: 1, mixing: 0.45, scale: 0.75, seed: 15, warp: 1.39, land: 0.45, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
   rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 2, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0, rugged: 1.63, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
-  name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, cut: false, sweepSeconds: 3,
+  name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, morph: false, cut: false, sweepSeconds: 3,
 }
 
 // ---- smooth noise in three dimensions: value noise on a hashed lattice, quintic between ----
@@ -438,7 +439,7 @@ function cloudsOf(d, rows, profiles) {
   return { made, lift: ell * hmax * (0.3 + 0.7 * p) }
 }
 
-const LOOK_ONLY = ['look', 'lineWeight', 'swell', 'bands', 'sweep', 'cut', 'sweepSeconds', 'play', 'speed']
+const LOOK_ONLY = ['look', 'lineWeight', 'swell', 'bands', 'sweep', 'morph', 'cut', 'sweepSeconds', 'play', 'speed']
 // ---- painting ----
 // base: the look whose ground and name stand behind the picture; the land and water are look's. While the
 // looks come round (a sweep or cuts), the base stays the chosen look, so only the land changes colour.
@@ -679,7 +680,7 @@ export default function draw({ canvas, theme, size, on, cursor }) {
   }
   // Each look painted once into a picture of its own, on the chosen look's ground, kept until anything but the
   // turning of the looks changes; a cut or a sweep frame then only draws pictures, which costs next to nothing.
-  const TURNING = ['look', 'sweep', 'cut', 'sweepSeconds', 'play', 'speed']
+  const TURNING = ['look', 'sweep', 'morph', 'cut', 'sweepSeconds', 'play', 'speed']
   let shots = { key: '', map: new Map() }
   function painted(key) {
     const { dpr = 1 } = size, p = picture()
@@ -707,7 +708,15 @@ export default function draw({ canvas, theme, size, on, cursor }) {
     const p = picture()
     // The order the looks come round in: this one first, then the rest.
     const order = [d.look, ...LOOKS.map(l => l.key).filter(k2 => k2 !== d.look)], per = d.sweepSeconds * 1000
-    if (!d.sweep && !d.cut) paintPicture(ctx, d, lookOf(d.look), p.rows, p.box, area)
+    if (!d.sweep && !d.cut && !d.morph) paintPicture(ctx, d, lookOf(d.look), p.rows, p.box, area)
+    // Morph: each look held, then eased into the next. The land is the same shape in every look, so laying the
+    // next picture over this one, more opaque as it goes, moves every colour smoothly to its next colour.
+    else if (!d.sweep && d.morph) {
+      const at = (Date.now() - t0) % (order.length * per), i = Math.floor(at / per), u = smooth01(((at - i * per) / per - 0.4) / 0.6)
+      const w = W * area.k, h = H * area.k
+      ctx.drawImage(painted(order[i]), area.x, area.y, w, h)
+      if (u > 0) { ctx.globalAlpha = u; ctx.drawImage(painted(order[(i + 1) % order.length]), area.x, area.y, w, h); ctx.globalAlpha = 1 }
+    }
     // Cut: straight from one look to the next, no line, each held as long as Seconds a look.
     else if (!d.sweep) ctx.drawImage(painted(order[Math.floor((Date.now() - t0) / per) % order.length]), area.x, area.y, W * area.k, H * area.k)
     else {
@@ -750,9 +759,9 @@ export default function draw({ canvas, theme, size, on, cursor }) {
     else if (d.play) rdStep(rd, Math.max(1, Math.round(d.speed * 80 * per(rd))))
     frame()
     took = Date.now() - now
-    if (d.play || d.sweep || rd.pending > 0) changed()
+    if (d.play || d.sweep || (d.morph && !d.sweep) || rd.pending > 0) changed()
     // Cutting alone needs a frame only when the look changes: wait for the next cut, not every tick.
-    if (d.cut && !d.sweep && !cutTimer) { const per = d.sweepSeconds * 1000; cutTimer = setTimeout(() => { cutTimer = 0; changed() }, per - ((Date.now() - t0) % per) + 5) }
+    if (d.cut && !d.sweep && !d.morph && !cutTimer) { const per = d.sweepSeconds * 1000; cutTimer = setTimeout(() => { cutTimer = 0; changed() }, per - ((Date.now() - t0) % per) + 5) }
   }
   const hitAt = (x, y) => (x < 260 ? hits.find(h => x >= h.x0 && x <= h.x1 && y + scroll >= h.y0 && y + scroll <= h.y1) : undefined)
   const set = (h, x) => { d[h.dial.key] = snap(h.dial, h.dial.min + Math.max(0, Math.min(1, (x - h.track[0]) / (h.track[1] - h.track[0]))) * (h.dial.max - h.dial.min)) }
