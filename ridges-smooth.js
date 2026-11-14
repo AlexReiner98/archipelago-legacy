@@ -109,7 +109,9 @@ const DIALS = [
   { key: 'fromPeaks', label: 'From peaks', min: 0, max: 1, step: 0.01 },
   { head: 'Name' },
   { key: 'name', label: 'Name', kind: 'check' },
+  { key: 'italic', label: 'Italic', kind: 'check' },
   { key: 'clearing', label: 'Clearing', min: 0, max: 4, step: 0.01 },
+  { key: 'clearingDown', label: 'Clearing lower', min: -1, max: 2, step: 0.01 },
   { head: 'Morph' },
   { key: 'time', label: 'Time', min: 0, max: 200, step: 0.01 },
   { key: 'play', label: 'Play', kind: 'check' },
@@ -123,7 +125,7 @@ const DIALS = [
 const START = {
   look: 'topoSurvey', place: 15, pattern: 1, mixing: 0.45, scale: 0.75, seed: 15, warp: 1.39, land: 0.45, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
   rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 2, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0, rugged: 1.63, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
-  name: true, clearing: 1, time: 0, play: false, speed: 0.15, disturb: 0, dropSize: 2.5, dropMix: 0.5, drift: 0, sweep: false, morph: false, cut: false, sweepSeconds: 3, cycle: [], patternSwing: 0.75, patternPeriod: 61, scaleSwing: 0.6, scalePeriod: 37,
+  name: true, italic: true, clearing: 1, clearingDown: 0.3, time: 0, play: false, speed: 0.15, disturb: 0, dropSize: 2.5, dropMix: 0.5, drift: 0, sweep: false, morph: false, cut: false, sweepSeconds: 3, cycle: [], patternSwing: 0.75, patternPeriod: 61, scaleSwing: 0.6, scalePeriod: 37,
 }
 
 // ---- smooth noise in three dimensions: value noise on a hashed lattice, quintic between ----
@@ -365,7 +367,7 @@ function hillsOf(d, row, r, xs, box) {
   // Relief, as the rebuild's: a slow field that makes whole regions taller or lower, so one massif
   // stands over the rest; then each height is eased under the room it has, above the sheet's top
   // margin and under the name, as the rebuild's tanh does.
-  const room = Math.max(1, row.y - M - row.gap), under = box && row.y > box.y1 ? Math.max(row.gap, row.y - box.y1 - row.gap) : Infinity
+  const room = Math.max(1, row.y - M - row.gap), under = box && row.y > box.foot ? Math.max(row.gap, row.y - box.foot - row.gap) : Infinity
   const n01 = n => Math.min(1, Math.max(0, 0.5 + 0.8 * n))
   const h = (v, px) => {
     const mu = Math.max(0.15, 1 + 1.6 * d.relief * (1.5 * n01(noise(px / 420 + d.place * 0.11, row.y / 420 + 4.4, d.time * 0.1 + 71)) - 0.75))
@@ -606,13 +608,16 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }, ink) {
 function nameBox(ctx, d) {
   if (!d.name) return null
   const px = Math.round(H * 0.125), spacing = Math.round(px * 0.54), text = 'ARCHIPELAGO'
-  const font = `italic 400 ${px}px Georgia, "Times New Roman", serif`
+  const font = `${d.italic === false ? '' : 'italic '}400 ${px}px Georgia, "Times New Roman", serif`
   ctx.save(); ctx.font = font; ctx.letterSpacing = `${spacing}px`
   const w = ctx.measureText(text).width
   ctx.restore()
   const base = H / 2 + px * 0.35
-  // The clearing runs the sheet's whole width, as the oracle's does: land above the name and below it.
-  return { text, font, spacing, base, x0: Math.min(M, W / 2 - w / 2), x1: Math.max(W - M, W / 2 + w / 2), y0: base - px * 0.75, y1: base + px * 0.1 }
+  // The clearing runs the sheet's whole width, as the oracle's does: land above the name and below it. It sits
+  // lower than the words by Clearing lower (in the name's heights): the land below rises into the name, its
+  // peaks and clouds standing up over it, while the land above rises away from it.
+  const down = (d.clearingDown ?? 0) * px
+  return { text, font, spacing, base, foot: base + px * 0.1, x0: Math.min(M, W / 2 - w / 2), x1: Math.max(W - M, W / 2 + w / 2), y0: base - px * 0.75 + down, y1: base + px * 0.1 + down }
 }
 
 // ---- the panel: a flat list of dials at the left ----
@@ -710,7 +715,7 @@ export default function draw({ canvas, theme, size, on, cursor, answer, change }
   const t0 = Date.now()
 
   // The land is made again only when a dial that shapes it moves: a look or a sweep only repaints it.
-  const SHAPES = ['place', 'pattern', 'mixing', 'scale', 'seed', 'warp', 'land', 'size', 'chains', 'strung', 'rough', 'edges', 'rows', 'shallows', 'name', 'clearing', 'time']
+  const SHAPES = ['place', 'pattern', 'mixing', 'scale', 'seed', 'warp', 'land', 'size', 'chains', 'strung', 'rough', 'edges', 'rows', 'shallows', 'name', 'italic', 'clearing', 'clearingDown', 'time']
   let made = null, rd = null, phase = 0, drops = 0
   // The reaction-diffusion: started for the seed and grid, then stepped on each frame while it has steps to
   // take (growing at first, settling after a Pattern change) or while Play runs.
