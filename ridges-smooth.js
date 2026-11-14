@@ -125,7 +125,7 @@ const DIALS = [
 const START = {
   look: 'topoSurvey', place: 15, pattern: 1, mixing: 0.45, scale: 0.75, seed: 15, warp: 1.39, land: 0.45, size: 4, chains: 0.3, strung: 0.4, rough: 0.15, edges: 0.85,
   rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 2, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0, rugged: 1.63, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
-  name: true, italic: true, clearing: 1, clearingDown: 0.3, time: 0, play: false, speed: 0.15, disturb: 0, dropSize: 2.5, dropMix: 0.5, drift: 0, sweep: false, morph: false, cut: false, sweepSeconds: 3, cycle: [], patternSwing: 0.75, patternPeriod: 61, scaleSwing: 0.6, scalePeriod: 37,
+  name: true, italic: true, clearing: 1, clearingDown: 0.15, time: 0, play: false, speed: 0.15, disturb: 0, dropSize: 2.5, dropMix: 0.5, drift: 0, sweep: false, morph: false, cut: false, sweepSeconds: 3, cycle: [], patternSwing: 0.75, patternPeriod: 61, scaleSwing: 0.6, scalePeriod: 37,
 }
 
 // ---- smooth noise in three dimensions: value noise on a hashed lattice, quintic between ----
