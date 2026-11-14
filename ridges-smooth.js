@@ -27,7 +27,6 @@ const lookOf = key => LOOKS.find(l => l.key === key) ?? LOOKS[0]
 // The three shallows, deepest first: from the look's deep water to its shallow, as the rebuild lightens them.
 const mix = (p, q, t) => '#' + [0, 1, 2].map(k => Math.round(parseInt(p.slice(1 + 2 * k, 3 + 2 * k), 16) * (1 - t) + parseInt(q.slice(1 + 2 * k, 3 + 2 * k), 16) * t).toString(16).padStart(2, '0')).join('')
 const shallowsOf = look => look.shallows ?? [mix(look.water[0], look.water[1], 0.25), mix(look.water[0], look.water[1], 0.6), look.water[1]]
-const snowOf = look => look.snow ?? look.land.reduce((m, col) => (luma(col) > luma(m) ? col : m))
 function pick(look, n) {
   const ws = look.weights ?? look.land.map(() => 1), total = ws.reduce((a, b) => a + b, 0)
   let u = Math.min(0.9999, Math.max(0, 0.5 + 0.5 * Math.tanh(n * 2.2))) * total
@@ -52,15 +51,25 @@ const DIALS = [
   { key: 'rows', label: 'Rows', min: 30, max: 200, step: 1 },
   { key: 'height', label: 'Height', min: 0.2, max: 4, step: 0.05 },
   { key: 'peaks', label: 'Peaks', min: 0, max: 1, step: 0.01 },
+  { key: 'relief', label: 'Relief', min: 0, max: 2, step: 0.01 },
   { key: 'soft', label: 'Soft tops', min: 0, max: 1, step: 0.01 },
-  { key: 'snow', label: 'Snow line', min: 0.3, max: 2, step: 0.01 },
   { key: 'taper', label: 'Front taper', min: 0.2, max: 4, step: 0.05 },
   { key: 'slope', label: 'Slope', min: 0.1, max: 2, step: 0.01 },
+  { key: 'variety', label: 'Slope variety', min: 0, max: 1, step: 0.01 },
+  { key: 'terraces', label: 'Terraces', min: 0, max: 1, step: 0.01 },
   { key: 'foothills', label: 'Foothills', min: 0, max: 1, step: 0.01 },
   { key: 'bands', label: 'Bands', min: 1, max: 4, step: 1 },
   { key: 'shallows', label: 'Shallows reach', min: 0, max: 1, step: 0.01 },
   { key: 'lineWeight', label: 'Line weight', min: 0, max: 3, step: 0.05 },
   { key: 'swell', label: 'Shallows', kind: 'check' },
+  { head: 'Clouds' },
+  { key: 'clouds', label: 'Clouds', min: 0, max: 1, step: 0.01 },
+  { key: 'cloudSize', label: 'Cloud size', min: 0.2, max: 2, step: 0.01 },
+  { key: 'wind', label: 'Wind', min: 0, max: 3, step: 0.01 },
+  { key: 'windDir', label: 'Wind direction', min: 0, max: 360, step: 1 },
+  { key: 'heart', label: 'Heart', min: 0, max: 4, step: 0.01 },
+  { key: 'tips', label: 'Tips', min: 0, max: 1, step: 0.01 },
+  { key: 'fromPeaks', label: 'From peaks', min: 0, max: 1, step: 0.01 },
   { head: 'Name' },
   { key: 'name', label: 'Name', kind: 'check' },
   { key: 'clearing', label: 'Clearing', min: 0, max: 2, step: 0.01 },
@@ -74,7 +83,7 @@ const DIALS = [
 ]
 const START = {
   look: 'oldChart', place: 15, land: 0.6, size: 4, chains: 0.5, strung: 0.4, rough: 0.15, edges: 1.3,
-  rows: 165, height: 3, slope: 0.75, taper: 1.4, soft: 0.3, snow: 0.7, snowAt: 0.5, peaks: 0.75, foothills: 0.6, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
+  rows: 165, height: 3, slope: 0.9, taper: 1.4, soft: 0.3, relief: 0.8, clouds: 0.35, cloudSize: 0.96, wind: 2, windDir: 0, heart: 2.45, tips: 0.1, fromPeaks: 0.96, peaks: 0.75, foothills: 0.6, variety: 0.53, terraces: 1, bands: 2, shallows: 0.5, lineWeight: 0.6, swell: true,
   name: true, clearing: 1, time: 0, play: false, speed: 0.15, sweep: false, sweepSeconds: 3,
 }
 
@@ -166,6 +175,7 @@ function rowsOf(d, box) {
     }
     rows.push({ y: M + (r + 0.5) * gap, gap, land: runs(xs, f, 0, down), shallow: shelf ? [0.02, 0.4, 0.75].map(t => runs(xs, shelf, t)) : [] })
   }
+  rows.xs = xs
   return rows
 }
 function runs(xs, f, level, down) {
@@ -182,6 +192,108 @@ function runs(xs, f, level, down) {
   return out
 }
 
+const smoothBetween = (a, b, t) => smooth01((t - a) / (b - a))
+
+// One row's hills: each run of land a ridge whose summits come from a ridged noise and spread into
+// tents no steeper than the slope, tapered at the coast; then terraced and split where it meets the sea.
+// Also the row's heights read across the shared columns, for the clouds.
+function hillsOf(d, row, r, xs, box) {
+  const peak = row.gap * d.height * 1.8, sp = 1 / (11 + 30 / d.size)
+  // Relief, as the rebuild's: a slow field that makes whole regions taller or lower, so one massif
+  // stands over the rest; then each height is eased under the room it has, above the sheet's top
+  // margin and under the name, as the rebuild's tanh does.
+  const room = Math.max(1, row.y - M - row.gap), under = box && row.y > box.y1 ? Math.max(row.gap, row.y - box.y1 - row.gap) : Infinity
+  const h = (v, px) => {
+    const mu = Math.max(0.15, 1 + 1.6 * d.relief * 0.75 * noise(px / 420 + d.place * 0.11, row.y / 420 + 4.4, d.time * 0.1 + 71))
+    let e = peak * mu * Math.pow(Math.min(1.6, Math.max(0, v) * 5), 0.8)
+    e = room * Math.tanh(e / room)
+    return Number.isFinite(under) ? under * Math.tanh(e / under) : e
+  }
+  const out = [], hs = new Float64Array(xs.length)
+  for (const raw of row.land) {
+    const a = raw.pts[0][0], b = raw.pts.at(-1)[0], vs = raw.pts.map(([, v]) => v), k = 2
+    // Summits: the land's height times a ridged noise (1 - |n|) raised high, so it spikes at a few crests.
+    const P = raw.pts.map(([px], i) => {
+      let s = 0, n2 = 0
+      for (let j = Math.max(0, i - k); j <= Math.min(vs.length - 1, i + k); j++) { s += vs[j]; n2++ }
+      const n = 1 - Math.abs(noise(px * sp + d.place * 0.37, row.y * sp * 1.3, d.time * 0.25 + 21))
+      return h(s / n2, px) * (1 - d.peaks + d.peaks * Math.pow(n, 6))
+    })
+    // Each summit spreads into a tent no steeper than the slope (the envelope, both ways); the slope
+    // wanders along the row, steep here and nearly flat there, as the rebuild's walks climb in uneven
+    // stretches; it is a smooth noise, so it moves without jumps.
+    const xs2 = raw.pts.map(p => p[0]), E = P.slice()
+    const sl = xs2.map(px => d.slope * (1 - 0.85 * d.variety * (0.5 + 0.5 * noise(px * 0.07, r * 0.9 + 3.3, d.time * 0.25 + 51))))
+    for (let i = 1; i < E.length; i++) E[i] = Math.max(E[i], E[i - 1] - sl[i] * (xs2[i] - xs2[i - 1]))
+    for (let i = E.length - 2; i >= 0; i--) E[i] = Math.max(E[i], E[i + 1] - sl[i] * (xs2[i + 1] - xs2[i]))
+    const all = xs2.map((px, i) => [px, Math.min(E[i], d.slope * Math.min(px - a, b - px), d.taper * raw.pts[i][2])])
+    // Soft: the tops eased a little, so a summit rounds off rather than ending in a needle.
+    for (let pass = 0; pass < 2 && d.soft > 0; pass++) {
+      const v0 = all.map(p => p[1])
+      for (let i = 1; i < all.length - 1; i++) all[i][1] = v0[i] + d.soft * ((v0[i - 1] + v0[i] + v0[i + 1]) / 3 - v0[i])
+    }
+    // Terraces, as the rebuild steps its heights: each step a shelf eased into the next, so heights
+    // stay continuous in every dial while the slopes break into ledges.
+    if (d.terraces > 0) {
+      const tau = row.gap * 2
+      for (const p of all) { const q = p[1] / tau, kk = Math.floor(q); p[1] += d.terraces * (tau * (kk + smooth01(q - kk)) - p[1]) }
+    }
+    // The heights on the shared columns (the run's own points sit on them, but for its two ends).
+    for (const [px, v] of all) { const i = Math.round((px - xs[0]) / (xs[1] - xs[0])); if (i >= 0 && i < hs.length && Math.abs(xs[i] - px) < 0.01) hs[i] = Math.max(hs[i], v) }
+    // Split where the profile meets the sea, so each hill takes a colour of its own.
+    let cur = null
+    for (const p of all) {
+      if (p[1] > 0.25) { if (!cur) out.push(cur = []); cur.push(p) } else if (cur) { cur.push(p); cur = null }
+    }
+  }
+  return { hills: out.filter(pts => pts.length >= 2 && Math.max(...pts.map(p => p[1])) >= row.gap * 1.2), h: hs }
+}
+
+// The clouds, as the rebuild makes them (its sections 8.2, 8.3 and 8.6, without the spread over the
+// sky): a cap where the land is highest and where the wind climbs it, softened, then banners and lee
+// waves carried downwind; every step smooth, so the clouds drift and grow as the land moves.
+function cloudsOf(d, rows, profiles) {
+  const xs = rows.xs, R = rows.length, N = xs.length, step = xs[1] - xs[0], g = rows[0].gap
+  let hmax = 1
+  for (const p of profiles) for (const v of p.h) if (v > hmax) hmax = v
+  const Hn = (r, i) => (r < 0 || r >= R || i < 0 || i >= N ? 0 : profiles[r].h[i] / hmax)
+  const al = d.windDir * Math.PI / 180, wx = Math.cos(al), wy = Math.sin(al), s = d.wind
+  const ell = 1 - 0.85 * d.clouds
+  const blur = (row, rad) => row.map((_, i) => {
+    let sum = 0, n = 0
+    for (let k = Math.max(0, i - rad); k <= Math.min(N - 1, i + rad); k++) { sum += row[k]; n++ }
+    return sum / n
+  })
+  let made = rows.map((_, r) => blur(Array.from({ length: N }, (_, i) => {
+    const hn = Hn(r, i), cap = smoothBetween(ell, ell + 0.2, hn)
+    if (s <= 0 || hn <= 0) return cap
+    const gx = (Hn(r, i + 1) - Hn(r, i - 1)) / (2 * step), gy = (Hn(r + 1, i) - Hn(r - 1, i)) / (2 * g)
+    const up = (wx * gx + wy * gy) * 3 * g
+    return Math.max(cap, 0.8 * Math.min(1, s) * smoothBetween(0, 0.4, up) * smoothBetween(0.5 * ell, ell, hn))
+  }), Math.max(1, Math.round(1.2 * g / step))))
+  const soft = made.map((row, r) => row.map((v, i) => 0.25 * made[Math.max(0, r - 1)][i] + 0.5 * v + 0.25 * made[Math.min(R - 1, r + 1)][i]))
+  const rho = 8 * g * s * d.cloudSize, Lam = 3 * g * d.cloudSize
+  const P = soft.map((row, r) => row.map((v, i) => {
+    let lv = v
+    if (s > 0) for (let t = 1; t <= 18; t++) {
+      const dist = t / 18 * rho, rf = r - wy * dist / g, f = i - wx * dist / step
+      if (f < 0 || f > N - 1 || rf < 0 || rf > R - 1) continue
+      const r0 = Math.floor(rf), i0 = Math.floor(f), r1 = Math.min(R - 1, r0 + 1), i1 = Math.min(N - 1, i0 + 1), tr = rf - r0, ti = f - i0
+      const src = (soft[r0][i0] * (1 - ti) + soft[r0][i1] * ti) * (1 - tr) + (soft[r1][i0] * (1 - ti) + soft[r1][i1] * ti) * tr
+      if (!(src > 0)) continue
+      const fade = Math.exp(-dist / (0.6 * rho)), cs = Math.cos(2 * Math.PI * dist / Lam)
+      const banner = smoothBetween(0.7 * Lam, 0, dist)
+      const crest = dist > 0.5 * Lam ? smoothBetween(0.55, 1, cs) * smoothBetween(0.2, 1, s) : 0
+      lv = Math.max(lv, src * fade * Math.max(banner, 0.9 * crest))
+    }
+    return lv
+  }))
+  const p = Math.min(1, Math.max(0, d.fromPeaks))
+  made = P.map(row => blur(row.map(v => (0.5 + 0.5 * p) * v), Math.max(1, Math.round(0.8 * g / step))))
+  return { made, lift: ell * hmax * (0.3 + 0.7 * p) }
+}
+
+const LOOK_ONLY = ['look', 'lineWeight', 'swell', 'bands', 'sweep', 'sweepSeconds', 'play', 'speed']
 // ---- painting ----
 function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
   const light = luma(look.ground) > 140
@@ -193,8 +305,16 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
   ctx.fillRect(0, 0, W, H)
   ctx.lineJoin = 'round'
   const lw = d.lineWeight, B = Math.round(d.bands)
+  // First every row's hills, and its heights read across the shared columns, since the clouds
+  // need the land of the whole picture before any row is painted.
+  // Kept with the rows while no dial that shapes them moves, so a sweep or a new look only repaints.
+  const xs = rows.xs, key = Object.keys(d).filter(k => !LOOK_ONLY.includes(k)).map(k => d[k]).join('|')
+  if (rows.shaped?.key !== key) {
+    const profiles = rows.map((row, r) => hillsOf(d, row, r, xs, box))
+    rows.shaped = { key, profiles, clouds: d.clouds > 0 ? cloudsOf(d, rows, profiles) : null }
+  }
+  const { profiles, clouds } = rows.shaped
   rows.forEach((row, r) => {
-    const peak = row.gap * d.height * 1.8
     // Shallows: three depths of thin strips along the row, each as high as the shelf under it, the
     // nearest the coast palest and on top; inked thinly, as the rebuild's are.
     if (d.swell) {
@@ -211,40 +331,8 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
         }
       })
     }
-    // The land: each run a ridge whose sides rise no steeper than the slope from the coast, so a small island
-    // is a pointed tent and a large one follows the field; filled in one colour, with a second band inside.
-    const sp = 1 / (11 + 30 / d.size)
-    const h = v => peak * Math.pow(Math.min(1.6, Math.max(0, v) * 5), 0.8)
-    for (const raw of row.land) {
-      const a = raw.pts[0][0], b = raw.pts.at(-1)[0], vs = raw.pts.map(([, v]) => v), k = 2
-      // Summits: the land's height times a ridged noise (1 - |n|) raised high, so it spikes at a few crests.
-      const P = raw.pts.map(([px], i) => {
-        let s = 0, n2 = 0
-        for (let j = Math.max(0, i - k); j <= Math.min(vs.length - 1, i + k); j++) { s += vs[j]; n2++ }
-        const n = 1 - Math.abs(noise(px * sp + d.place * 0.37, row.y * sp * 1.3, d.time * 0.25 + 21))
-        return h(s / n2) * (1 - d.peaks + d.peaks * Math.pow(n, 6))
-      })
-      // Each summit spreads into a tent no steeper than the slope (the envelope, both ways), and no tent
-      // climbs faster from the coast either: hills with straight sides and sea between them, as on the oracle.
-      const xs2 = raw.pts.map(p => p[0]), E = P.slice()
-      for (let i = 1; i < E.length; i++) E[i] = Math.max(E[i], E[i - 1] - d.slope * (xs2[i] - xs2[i - 1]))
-      for (let i = E.length - 2; i >= 0; i--) E[i] = Math.max(E[i], E[i + 1] - d.slope * (xs2[i + 1] - xs2[i]))
-      const all = xs2.map((px, i) => [px, Math.min(E[i], d.slope * Math.min(px - a, b - px), d.taper * raw.pts[i][2]), raw.pts[i][1]])
-      // Soft: the tops eased a little, so a summit rounds off rather than ending in a needle.
-      for (let pass = 0; pass < 2 && d.soft > 0; pass++) {
-        const v0 = all.map(p => p[1])
-        for (let i = 1; i < all.length - 1; i++) all[i][1] = v0[i] + d.soft * ((v0[i - 1] + v0[i] + v0[i + 1]) / 3 - v0[i])
-      }
-      // Split where the profile meets the sea, so each hill takes a colour of its own.
-      const hills = []
-      let cur = null
-      for (const p of all) {
-        if (p[1] > 0.25) { if (!cur) hills.push(cur = []); cur.push(p) } else if (cur) { cur.push(p); cur = null }
-      }
-      for (const pts of hills) {
-      if (pts.length < 2) continue
+    for (const pts of profiles[r].hills) {
       const top = Math.max(...pts.map(p => p[1]))
-      if (top < row.gap * 1.2) continue
       // A hill's colour is read at its summit, so when two hills part or meet, the taller keeps its colour.
       const a = pts[0][0], b = pts.at(-1)[0], cx = pts.reduce((m, p) => (p[1] > m[1] ? p : m))[0]
       for (let band = 0; band < B; band++) {
@@ -271,27 +359,26 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
       // Foothills, as the rebuild draws them: small rounded mounds in another colour inside the hill, where a
       // finer noise rises; each no higher than the hill over it, so it reads as a lower hill in front.
       if (d.foothills > 0) {
-        const fp = 1 / 14, fh = pts.map(([px, v]) => {
+        const fp = 1 / 9, fh = pts.map(([px, v]) => {
           const q = noise(px * fp + d.place * 0.37, row.y * fp * 1.7, d.time * 0.25 + 41)
-          return Math.min(v - 0.6, top * 0.55 * smooth01((q - 0.35 + 0.25 * d.foothills) / 0.35))
+          return Math.min(v - 0.6, top * 0.7 * Math.pow(smooth01((q - 0.35 + 0.25 * d.foothills) / 0.35), 0.5))
         })
         // Their sides climb no faster than a hill's, so a mound swells out of the slope, never a wall.
-        for (let i = 1; i < fh.length; i++) fh[i] = Math.min(fh[i], fh[i - 1] + d.slope * (pts[i][0] - pts[i - 1][0]))
-        for (let i = fh.length - 2; i >= 0; i--) fh[i] = Math.min(fh[i], fh[i + 1] + d.slope * (pts[i + 1][0] - pts[i][0]))
+        for (let i = 1; i < fh.length; i++) fh[i] = Math.min(fh[i], fh[i - 1] + 2.2 * d.slope * (pts[i][0] - pts[i - 1][0]))
+        for (let i = fh.length - 2; i >= 0; i--) fh[i] = Math.min(fh[i], fh[i + 1] + 2.2 * d.slope * (pts[i + 1][0] - pts[i][0]))
         let s = -1
         for (let i = 0; i <= pts.length; i++) {
           const on = i < pts.length && fh[i] > 0.5
           if (on && s < 0) s = i
           if (!on && s >= 0) {
-            const e = i - 1
-            if (e - s >= 2 && Math.max(...fh.slice(s, e + 1)) > row.gap * 0.9) {
+            const e = i - 1, part = fh.slice(s, e + 1), most = Math.max(...part)
+            if (e - s >= 2 && most > row.gap * 0.9) {
               ctx.beginPath()
               ctx.moveTo(pts[s][0], row.y)
               for (let j = s; j <= e; j++) ctx.lineTo(pts[j][0], row.y - Math.max(0, fh[j]))
               ctx.lineTo(pts[e][0], row.y)
               ctx.closePath()
-              const mx = pts[s + fh.slice(s, e + 1).indexOf(Math.max(...fh.slice(s, e + 1)))][0]
-              ctx.fillStyle = pick(look, noise(mx * 0.012 + 19.1, r * 0.83, 9.4))
+              ctx.fillStyle = pick(look, noise(pts[s + part.indexOf(most)][0] * 0.012 + 19.1, r * 0.83, 9.4))
               ctx.fill()
               if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = lw; ctx.stroke() }
             }
@@ -299,26 +386,30 @@ function paintPicture(ctx, d, look, rows, box, { x, y, k }) {
           }
         }
       }
-      // Snow: what rises above the snow line is the look's lightest colour, as the oracle's high peaks are.
-      // The snow line falls only where the land itself is high, so snow gathers on the highest island, not on every tip.
-      const high = Math.max(...pts.map(p => p[2] ?? 0)), line = peak * (d.snow + 6 * Math.max(0, d.snowAt - high))
-      if (d.snow < 2 && top > line + 0.5) {
+    }
+    // Clouds, as the rebuild draws them (its section 8.5): paper-coloured, floating at the height of the
+    // tallest land above this row's line, their tops stepped and lifted most at their hearts; each row's
+    // clouds after its land, so the rows in front cover them.
+    if (clouds) {
+      const g = row.gap, cs = 0.9 * g, base = row.y - 0.55 * g - Math.min(clouds.lift, Math.max(0, row.y - M - 2 * g))
+      for (const run of runs(xs, clouds.made[r], 0.05)) {
+        if (run.pts.length < 4) continue
+        const xa = run.pts[0][0], xb = run.pts.at(-1)[0], most = Math.max(...run.pts.map(p => p[1])), kb = 0.9 / Math.max(0.1, d.cloudSize)
         ctx.beginPath()
-        let open = false
-        for (let i = 0; i < pts.length; i++) {
-          const [px, v] = pts[i]
-          if (v > line) {
-            if (!open) { const [qx, qv] = pts[i - 1] ?? pts[i]; const sx = qv < line ? qx + (line - qv) / (v - qv) * (px - qx) : px; ctx.moveTo(sx, row.y - line); open = true }
-            ctx.lineTo(px, row.y - v)
-          } else if (open) {
-            const [qx, qv] = pts[i - 1]; ctx.lineTo(qx + (qv - line) / (qv - v) * (px - qx), row.y - line); ctx.closePath(); open = false
-          }
+        ctx.moveTo(xa, base)
+        for (const [px, m] of run.pts) {
+          const along = 1 - Math.abs(2 * (px - xa) / Math.max(1, xb - xa) - 1) ** 2.5
+          const cw = smooth01(Math.min(Math.max(0, m) / most, along))
+          const lift = d.tips + (d.heart - d.tips) * cw
+          const raw = Math.sqrt(most) * lift * g * (0.9 + 0.9 * (0.5 + 0.5 * noise(px * 0.01 * kb + d.place * 0.37, row.y * 0.01 * kb, d.time * 0.25 + 61)))
+          const n = Math.floor(raw / cs)
+          ctx.lineTo(px, base - cs * (n + smoothBetween(0.05, 1, raw / cs - n)) - 0.15 * g)
         }
-        if (open) { ctx.lineTo(pts.at(-1)[0], row.y - line); ctx.closePath() }
-        ctx.fillStyle = snowOf(look)
+        ctx.lineTo(xb, base)
+        ctx.closePath()
+        ctx.fillStyle = look.paper
         ctx.fill()
-        if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = 0.8 * lw; ctx.stroke() }
-      }
+        if (lw > 0) { ctx.strokeStyle = look.ink; ctx.lineWidth = 0.6 * lw; ctx.stroke() }
       }
     }
   })
