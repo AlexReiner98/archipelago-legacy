@@ -1,0 +1,402 @@
+{
+ "faroe": {
+  "rich1": [
+   "#181c1e",
+   "#003588",
+   "#5c6139",
+   "#2f6fc6",
+   "#898574",
+   "#7faf40",
+   "#9fa2a9",
+   "#cfc083",
+   "#dbdee5"
+  ],
+  "text": "at Richness 0 deep #032966, shallows #3a67b2, #5893e6, #82c0ff. At Richness 1 deep #00266f, shallows #3265bd, #5292ec, #7dbfff; land colours used at Richness 1 (blues removed): #181c1e, #5c6139, #898574, #7faf40, #9fa2a9, #cfc083, #dbdee5."
+ },
+ "galapagos": {
+  "rich1": [
+   "#330000",
+   "#2c2723",
+   "#4a3d35",
+   "#96290a",
+   "#82766b",
+   "#1781d7",
+   "#a89883",
+   "#3bb0fc",
+   "#a0d5fe"
+  ],
+  "text": "at Richness 0 deep #002a71, shallows #107dd3, #52a5e0, #96c4e7. At Richness 1 deep #002a70, shallows #1781d7, #3bb0fc, #a0d5fe; land colours used at Richness 1 (blues removed): #330000, #2c2723, #4a3d35, #96290a, #82766b, #a89883."
+ },
+ "rajaAmpat": {
+  "rich1": [
+   "#333423",
+   "#004368",
+   "#515535",
+   "#0369b1",
+   "#b14031",
+   "#018447",
+   "#7c764a",
+   "#959c8c",
+   "#65d182"
+  ],
+  "text": "at Richness 0 deep #04314c, shallows #3f6e90, #4697e2, #73c4ff. At Richness 1 deep #003151, shallows #366f96, #4497e3, #71c4ff; land colours used at Richness 1 (blues removed): #333423, #515535, #b14031, #018447, #7c764a, #959c8c, #65d182."
+ },
+ "haidaGwaii": {
+  "rich1": [
+   "#203701",
+   "#46452d",
+   "#3a5d01",
+   "#5d8003",
+   "#c65e22",
+   "#939678",
+   "#89a629",
+   "#ec66a5",
+   "#c9b88d",
+   "#b5ce51"
+  ],
+  "text": "at Richness 0 deep #252d45, shallows #5e6886, #8691b2, #b1bddf. At Richness 1 deep #1c2f45, shallows #536b87, #7b95b2, #a6c1df; land colours used at Richness 1 (blues removed): #203701, #46452d, #3a5d01, #5d8003, #c65e22, #939678, #89a629, #ec66a5, #c9b88d, #b5ce51."
+ },
+ "cyclades": {
+  "rich1": [
+   "#670030",
+   "#003e6c",
+   "#6b5437",
+   "#136cbe",
+   "#cd632e",
+   "#5b9fe0",
+   "#bd9c79",
+   "#d4c4ad",
+   "#9adcff"
+  ],
+  "text": "at Richness 0 deep #002f57, shallows #3672b2, #6d9bc9, #8ed0fe. At Richness 1 deep #002f57, shallows #136cbe, #5b9fe0, #9adcff; land colours used at Richness 1 (blues removed): #670030, #6b5437, #cd632e, #bd9c79, #d4c4ad."
+ },
+ "svalbard": {
+  "rich1": [
+   "#5c3d1d",
+   "#37466e",
+   "#486290",
+   "#866845",
+   "#6980a6",
+   "#959aaa",
+   "#c79b5f",
+   "#e5c08e",
+   "#d4dfeb"
+  ],
+  "text": "at Richness 0 deep #232d45, shallows #5c6887, #7f93b6, #adbfdc. At Richness 1 deep #202c4e, shallows #576892, #7793c4, #a6bfe8; land colours used at Richness 1 (blues removed): #5c3d1d, #866845, #959aaa, #c79b5f, #e5c08e, #d4dfeb."
+ },
+ "maldives": {
+  "rich1": [
+   "#060b00",
+   "#00307b",
+   "#33403f",
+   "#2b606a",
+   "#3c8487",
+   "#2992e1",
+   "#77a2aa",
+   "#37bcfe",
+   "#c1c6b8"
+  ],
+  "text": "at Richness 0 deep #012967, shallows #518082, #5098d6, #6bc9ff. At Richness 1 deep #00286a, shallows #3e727c, #3198e8, #4bcbff; land colours used at Richness 1 (blues removed): #060b00, #33403f, #77a2aa, #c1c6b8."
+ },
+ "hawaii": {
+  "rich1": [
+   "#0f1e23",
+   "#4a2e14",
+   "#535a06",
+   "#953002",
+   "#ca5c34",
+   "#099ad7",
+   "#9eb55a",
+   "#d6e8ec",
+   "#fff274"
+  ],
+  "text": "at Richness 0 deep #00325a, shallows #3593c5, #409ccf, #6fc9fe. At Richness 1 deep #003262, shallows #099ad7, #149ddb, #55cbff; land colours used at Richness 1 (blues removed): #0f1e23, #4a2e14, #535a06, #953002, #ca5c34, #9eb55a, #d6e8ec, #fff274."
+ },
+ "faroeHand": {
+  "rich1": [
+   "#3f6747",
+   "#91b085",
+   "#1e2d35",
+   "#4f7e9d",
+   "#c0cfd4",
+   "#b7492c",
+   "#e56f93",
+   "#f3eee2",
+   "#8f6232"
+  ],
+  "text": "at Richness 0 deep #143145, shallows #5f7f95, #7697ae, #a1c3db. At Richness 1 deep #05324a, shallows #4f7e9d, #6999b9, #94c5e6; land colours used at Richness 1 (blues removed): #3f6747, #91b085, #1e2d35, #c0cfd4, #b7492c, #e56f93, #f3eee2, #8f6232."
+ },
+ "galapagosHand": {
+  "rich1": [
+   "#2e2d27",
+   "#c64e29",
+   "#eeb937",
+   "#02918b",
+   "#697b10",
+   "#afb457",
+   "#f08953",
+   "#f6eedb",
+   "#00577c"
+  ],
+  "text": "at Richness 0 deep #033248, shallows #3f6f8b, #53a29d, #7fcec9. At Richness 1 deep #003251, shallows #287197, #2fa6a0, #64d3cc; land colours used at Richness 1 (blues removed): #2e2d27, #c64e29, #eeb937, #697b10, #afb457, #f08953, #f6eedb."
+ },
+ "rajaAmpatHand": {
+  "rich1": [
+   "#03744f",
+   "#6eba80",
+   "#0db5a7",
+   "#005382",
+   "#fdc94b",
+   "#e66e50",
+   "#d44376",
+   "#f18c3e",
+   "#f2eee1"
+  ],
+  "text": "at Richness 0 deep #003155, shallows #306e9b, #2bb3a6, #58d5c7. At Richness 1 deep #003058, shallows #296f9f, #0db5a7, #4ad7c8; land colours used at Richness 1 (blues removed): #03744f, #6eba80, #fdc94b, #e66e50, #d44376, #f18c3e, #f2eee1."
+ },
+ "haidaGwaiiHand": {
+  "rich1": [
+   "#2d5939",
+   "#799d6f",
+   "#943b14",
+   "#eaa82b",
+   "#452453",
+   "#65959f",
+   "#d9d1bc",
+   "#1c3239",
+   "#c0532b"
+  ],
+  "text": "at Richness 0 deep #0e3145, shallows #476e87, #6f98b2, #9ac4e0. At Richness 1 deep #003346, shallows #65959f, #6b9ba5, #96c8d2; land colours used at Richness 1 (blues removed): #2d5939, #799d6f, #943b14, #eaa82b, #452453, #d9d1bc, #1c3239, #c0532b."
+ },
+ "arctic": {
+  "rich1": [
+   "#2e2524",
+   "#543b1c",
+   "#68554b",
+   "#6b4fb1",
+   "#816b64",
+   "#968587",
+   "#ed7027",
+   "#aaa0a3",
+   "#eb76e4",
+   "#ecd183",
+   "#e0e0f2"
+  ],
+  "text": "at Richness 0 deep #1c2a58, shallows #59688d, #8192b7, #b6bcd8. At Richness 1 deep #182763, shallows #556796, #7d92bf, #b5bcdd, enriched water swatches #0b1558, #354672, #5e729d, #adb4d5; land colours used at Richness 1 (blues removed): #2e2524, #543b1c, #68554b, #6b4fb1, #816b64, #968587, #ed7027, #aaa0a3, #eb76e4, #ecd183, #e0e0f2."
+ },
+ "gulfIslands": {
+  "rich1": [
+   "#363117",
+   "#4a473e",
+   "#635706",
+   "#605a4d",
+   "#877003",
+   "#7f60c4",
+   "#827a6a",
+   "#c08008",
+   "#a79d8e",
+   "#c9c254",
+   "#cfd2d9"
+  ],
+  "text": "at Richness 0 deep #1c2f45, shallows #4170af, #6794d3, #abc5e0. At Richness 1 deep #162f4a, shallows #326fbe, #5a93e3, #a8c5e4, enriched water swatches #355273, #326fbe, #558ede, #a8c5e4; land colours used at Richness 1 (blues removed): #363117, #4a473e, #635706, #605a4d, #877003, #7f60c4, #827a6a, #c08008, #a79d8e, #c9c254, #cfd2d9."
+ },
+ "brokenGroup": {
+  "rich1": [
+   "#181e03",
+   "#2e3800",
+   "#504c44",
+   "#608300",
+   "#737983",
+   "#89ac34",
+   "#fb7872",
+   "#f79d30",
+   "#b2b9c3",
+   "#c1de73",
+   "#e5eef7"
+  ],
+  "text": "at Richness 0 deep #183046, shallows #4b6c8d, #7e98b2, #bed3e9. At Richness 1 deep #10304c, shallows #426c96, #7899b9, #bdd3eb, enriched water swatches #2c5072, #426c96, #7899b9, #bdd3eb; land colours used at Richness 1 (blues removed): #181e03, #2e3800, #504c44, #608300, #737983, #89ac34, #fb7872, #f79d30, #b2b9c3, #c1de73, #e5eef7."
+ },
+ "thirtyThousand": {
+  "rich1": [
+   "#020903",
+   "#0d1f0f",
+   "#374841",
+   "#4c5c00",
+   "#69746b",
+   "#748102",
+   "#e37803",
+   "#a2ab8a",
+   "#ff87e3",
+   "#bbc6c1",
+   "#fed94c",
+   "#ebf0ee"
+  ],
+  "text": "at Richness 0 deep #173045, shallows #38737c, #5c9fa3, #90c9d5. At Richness 1 deep #04314c, shallows #167682, #08a6ad, #75cddf, enriched water swatches #003654, #016d79, #07a6ad, #6ec6d8; land colours used at Richness 1 (blues removed): #020903, #0d1f0f, #374841, #4c5c00, #69746b, #748102, #e37803, #a2ab8a, #ff87e3, #bbc6c1, #fed94c, #ebf0ee."
+ },
+ "thousandIslands": {
+  "rich1": [
+   "#020902",
+   "#121f12",
+   "#3c4a1e",
+   "#486257",
+   "#ba3750",
+   "#6a837a",
+   "#6d8d13",
+   "#93a9a5",
+   "#96bc47",
+   "#cacdc3"
+  ],
+  "text": "at Richness 0 deep #0d3146, shallows #618fc9, #82a8c5, #99c5ee. At Richness 1 deep #00324d, shallows #548fd8, #79a9cd, #93c6f4, enriched water swatches #2e6384, #548fd8, #79a9cd, #93c6f4; land colours used at Richness 1 (blues removed): #020902, #121f12, #3c4a1e, #486257, #ba3750, #6a837a, #6d8d13, #93a9a5, #96bc47, #cacdc3."
+ },
+ "mingan": {
+  "rich1": [
+   "#36220b",
+   "#553422",
+   "#6a4b3a",
+   "#796d63",
+   "#727b01",
+   "#918479",
+   "#bf9250",
+   "#cd78cb",
+   "#d1b59e",
+   "#e3e7f6"
+  ],
+  "text": "at Richness 0 deep #202e45, shallows #518bc9, #7eb7f5, #c6cee6. At Richness 1 deep #1d2e48, shallows #3e8bd9, #74b7ff, #c5cee8, enriched water swatches #273a58, #3e8bd9, #74b7ff, #c5cee8; land colours used at Richness 1 (blues removed): #36220b, #553422, #6a4b3a, #796d63, #727b01, #918479, #bf9250, #cd78cb, #d1b59e, #e3e7f6."
+ },
+ "magdalen": {
+  "rich1": [
+   "#362c1b",
+   "#50492d",
+   "#745c12",
+   "#696f68",
+   "#85751d",
+   "#9d8c5a",
+   "#e55ac2",
+   "#f48652",
+   "#d0ae8e",
+   "#d8e8f2"
+  ],
+  "text": "at Richness 0 deep #04314a, shallows #5f75c7, #7294f9, #b6d1e5. At Richness 1 deep #003251, shallows #5b73d3, #7294f9, #b4d1e7, enriched water swatches #317097, #5b73d3, #7294f9, #b4d1e7; land colours used at Richness 1 (blues removed): #362c1b, #50492d, #745c12, #696f68, #85751d, #9d8c5a, #e55ac2, #f48652, #d0ae8e, #d8e8f2."
+ },
+ "fundyIsles": {
+  "rich1": [
+   "#2d2918",
+   "#3d3e2d",
+   "#475347",
+   "#75787b",
+   "#8d8c88",
+   "#f37b49",
+   "#aaa69c",
+   "#c0bab2",
+   "#d6d3cb",
+   "#dceef8"
+  ],
+  "text": "at Richness 0 deep #163045, shallows #5d8cc9, #82b5ea, #a7cbfa. At Richness 1 deep #0d314a, shallows #4f8bd8, #77b5f5, #a4cbfe, enriched water swatches #3e6686, #4f8bd8, #77b5f5, #a4cbfe; land colours used at Richness 1 (blues removed): #2d2918, #3d3e2d, #475347, #75787b, #8d8c88, #f37b49, #aaa69c, #c0bab2, #d6d3cb, #dceef8."
+ },
+ "discovery": {
+  "rich1": [
+   "#232318",
+   "#38331c",
+   "#47421f",
+   "#5d5036",
+   "#78613d",
+   "#8d744d",
+   "#7c93a3",
+   "#a8926c",
+   "#bdc5c3",
+   "#abe98f"
+  ],
+  "text": "at Richness 0 deep #1d2f45, shallows #546c82, #7d9ad1, #a2c3da. At Richness 1 deep #1b2f45, shallows #4d6d88, #7599de, #9bc4e0, enriched water swatches #152b40, #4c6b86, #7599de, #88b0cc; land colours used at Richness 1 (blues removed): #232318, #38331c, #47421f, #5d5036, #78613d, #8d744d, #a8926c, #bdc5c3, #abe98f."
+ },
+ "greatSlave": {
+  "rich1": [
+   "#393a08",
+   "#484a0c",
+   "#4d5243",
+   "#575a1d",
+   "#6d6c2f",
+   "#837f65",
+   "#9ba2a4",
+   "#bbc6d2",
+   "#e9cc47",
+   "#e4f0fc"
+  ],
+  "text": "at Richness 0 deep #023050, shallows #90a7c3, #b0c5dd, #aee5ff. At Richness 1 deep #003059, shallows #8ba7ca, #adc5e0, #aee5ff, enriched water swatches #3d7cb0, #8ba7ca, #adc5e0, #aee5ff; land colours used at Richness 1 (blues removed): #393a08, #484a0c, #4d5243, #575a1d, #6d6c2f, #837f65, #9ba2a4, #bbc6d2, #e9cc47, #e4f0fc."
+ },
+ "belcher": {
+  "rich1": [
+   "#222324",
+   "#3b3b38",
+   "#595852",
+   "#6f6e68",
+   "#c14d4c",
+   "#86837b",
+   "#938f85",
+   "#a29c8f",
+   "#b1aa9c",
+   "#d4d3c9",
+   "#f2e954"
+  ],
+  "text": "at Richness 0 deep #042869, shallows #5a8fdd, #7caaea, #9ec0ef. At Richness 1 deep #00266f, shallows #508ee8, #70aaf9, #99c0f6, enriched water swatches #4073cd, #508ee8, #70aaf9, #99c0f6; land colours used at Richness 1 (blues removed): #222324, #3b3b38, #595852, #6f6e68, #c14d4c, #86837b, #938f85, #a29c8f, #b1aa9c, #d4d3c9, #f2e954."
+ },
+ "lakeOfTheWoods": {
+  "rich1": [
+   "#3e3f47",
+   "#4d5962",
+   "#576d74",
+   "#69898c",
+   "#a79665",
+   "#7ea3a3",
+   "#94c0c2",
+   "#fff158"
+  ],
+  "text": "at Richness 0 deep #113145, shallows #66a0a5, #8cb5e3, #a1d3d5. At Richness 1 deep #083246, shallows #56a3a9, #84b5ed, #9cd4d6, enriched water swatches #4a7790, #56a3a9, #84b5ed, #9cd4d6; land colours used at Richness 1 (blues removed): #3e3f47, #4d5962, #576d74, #69898c, #a79665, #7ea3a3, #94c0c2, #fff158."
+ },
+ "superior": {
+  "rich1": [
+   "#323928",
+   "#474641",
+   "#555701",
+   "#626660",
+   "#7f7818",
+   "#928c7d",
+   "#c4b7a8",
+   "#cecfcd",
+   "#e4e2de"
+  ],
+  "text": "at Richness 0 deep #202e45, shallows #507fb2, #659ce6, #a0caef. At Richness 1 deep #1e2e46, shallows #427fbf, #589bf5, #9bcbf4, enriched water swatches #4d617f, #427fbf, #589bf5, #9bcbf4; land colours used at Richness 1 (blues removed): #323928, #474641, #555701, #626660, #7f7818, #928c7d, #c4b7a8, #cecfcd, #e4e2de."
+ },
+ "mahone": {
+  "rich1": [
+   "#1d1e03",
+   "#5d5333",
+   "#942705",
+   "#6f429f",
+   "#677a00",
+   "#6d7272",
+   "#d6595d",
+   "#9ca20b",
+   "#a1a093",
+   "#de7ac1",
+   "#d5cc48",
+   "#c3ccc8"
+  ],
+  "text": "at Richness 0 deep #1f2e45, shallows #3273b0, #6a98bd, #a2c3da. At Richness 1 deep #1b2e49, shallows #1172c0, #5d99c7, #9cc4df, enriched water swatches #2e4564, #1172c0, #5894c2, #93bbd6; land colours used at Richness 1 (blues removed): #1d1e03, #5d5333, #942705, #6f429f, #677a00, #6d7272, #d6595d, #9ca20b, #a1a093, #de7ac1, #d5cc48, #c3ccc8."
+ },
+ "notreDame": {
+  "rich1": [
+   "#2a231d",
+   "#413932",
+   "#544e47",
+   "#6c645a",
+   "#c74a48",
+   "#827c75",
+   "#949495",
+   "#a7a9ae",
+   "#d9ad1f",
+   "#bfc4c7",
+   "#f0eeec"
+  ],
+  "text": "at Richness 0 deep #0f2f50, shallows #577bac, #6b9fe4, #9cc6e4. At Richness 1 deep #022e58, shallows #4d7bb8, #5c9ef5, #96c7e9, enriched water swatches #2c5b8e, #4d7bb8, #5c9ef5, #96c7e9; land colours used at Richness 1 (blues removed): #2a231d, #413932, #544e47, #6c645a, #c74a48, #827c75, #949495, #a7a9ae, #d9ad1f, #bfc4c7, #f0eeec."
+ }
+}
