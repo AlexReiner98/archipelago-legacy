@@ -1,0 +1,1 @@
+{"run":"e_gk63r3tu","reason":"A probe drawing (test, to be retired): does a view's steps reach a style's code?","authority":{"of":"agent","basis":"Testing what a drawing is handed, for the replay player"},"ops":[{"op":"create","ref":"s","type":"style","title":"Probe: what a drawing is handed","status":"current","props":{"code":"@code"}}]}
